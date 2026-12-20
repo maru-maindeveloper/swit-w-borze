@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Świt w Borze — Polski Las (Demoscene Edition)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101d1c'/%3E%3Ccircle cx='16' cy='15' r='7' fill='%23f2a65a'/%3E%3Cpath d='M4 26 L10 14 L15 24 L20 12 L28 26 Z' fill='%230d261c'/%3E%3C/svg%3E">
+  <style>
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b1116;
+  color: #e9e4d8;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+#scene {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: default;
+}
+
+.fallback-error {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  text-align: center;
+  background: #0b1116;
+  color: #f0dfd1;
+  line-height: 1.5;
+}
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <script>
+(function() {
+  "use strict";
+  window.__SHADERS__ = {"shaders/fullscreen.vert":"#version 300 es\nprecision highp float;\n\nout vec2 vUv;\n\n// Attribute-less full-screen triangle (covers clip space [-1, 1] with 3 vertices).\nvoid main() {\n  vec2 pos = vec2(\n    float((gl_VertexID << 1) & 2),\n    float(gl_VertexID & 2)\n  );\n  vUv = pos;\n  gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);\n}\n","shaders/sky.frag":"#version 300 es\nprecision highp float;\n\nin vec2 vUv;\nout vec4 fragColor;\n\nuniform vec2 uResolution;\nuniform float uTime;\n\n// --- Fast deterministic hashes & value noise (100% procedural) ---\nfloat hash12(vec2 p) {\n  vec3 p3 = fract(vec3(p.xyx) * 0.1031);\n  p3 += dot(p3, p3.yzx + 33.33);\n  return fract((p3.x + p3.y) * p3.z);\n}\n\nfloat vnoise(vec2 p) {\n  vec2 i = floor(p);\n  vec2 f = fract(p);\n  vec2 u = f * f * (3.0 - 2.0 * f);\n\n  float a = hash12(i);\n  float b = hash12(i + vec2(1.0, 0.0));\n  float c = hash12(i + vec2(0.0, 1.0));\n  float d = hash12(i + vec2(1.0, 1.0));\n\n  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);\n}\n\nfloat vnoise1(float x) {\n  float i = floor(x);\n  float f = fract(x);\n  float u = f * f * (3.0 - 2.0 * f);\n  return mix(hash12(vec2(i, 1.7)), hash12(vec2(i + 1.0, 1.7)), u);\n}\n\nfloat fbm(vec2 p) {\n  float value = 0.0;\n  float amp = 0.5;\n  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n  for (int i = 0; i < 5; i++) {\n    value += amp * vnoise(p);\n    p = rot * p * 2.04 + vec2(17.1, 31.7);\n    amp *= 0.5;\n  }\n  return value;\n}\n\nfloat fbm3(vec2 p) {\n  float value = 0.0;\n  float amp = 0.5;\n  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n  for (int i = 0; i < 3; i++) {\n    value += amp * vnoise(p);\n    p = rot * p * 2.07 + vec2(9.2, 13.4);\n    amp *= 0.5;\n  }\n  return value;\n}\n\n// ACES Filmic tone mapping approximation.\nvec3 acesToneMap(vec3 x) {\n  const float a = 2.51;\n  const float b = 0.03;\n  const float c = 2.43;\n  const float d = 0.59;\n  const float e = 0.14;\n  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);\n}\n\n// Organic, non-repeating canopy silhouette combining rolling hills and irregular pine crowns.\nfloat forestRidge(float x, float seed, float hillAmp, float treeAmp) {\n  // Broad gentle hills of ziemia łódzka\n  float hills =\n    vnoise1(x * 0.95 + seed) * 0.55 +\n    vnoise1(x * 2.13 + seed * 1.7 + 4.2) * 0.30 +\n    vnoise1(x * 4.41 + seed * 2.3 + 9.1) * 0.15;\n\n  // Organic, irregular pine canopy clusters (finer distant spruce/pine grain)\n  float wx = x + (vnoise1(x * 7.1 + seed * 3.1) - 0.5) * 0.24;\n  float cluster = smoothstep(0.22, 0.88, vnoise1(wx * 4.5 + seed * 2.7 + 12.3));\n  float canopyA = vnoise1(wx * 26.0 + seed * 5.1);\n  float canopyB = vnoise1(wx * 57.0 + seed * 8.3 + 3.4);\n  float canopyC = vnoise1(wx * 118.0 + seed * 11.9 + 7.2);\n\n  // Subtle occasional taller pine crown rising naturally from the canopy\n  float spireMask = smoothstep(0.76, 0.98, vnoise1(wx * 11.3 + seed * 4.7));\n  float spire = pow(max(0.0, canopyA), 1.6) * spireMask * 0.32;\n\n  float foliage = (canopyA * 0.48 + canopyB * 0.32 + canopyC * 0.20);\n  foliage = pow(max(0.0, foliage), 1.15) * (0.48 + 0.52 * cluster) + spire;\n\n  return (hills - 0.45) * hillAmp + foliage * treeAmp;\n}\n\nvoid main() {\n  vec2 res = max(uResolution, vec2(1.0));\n  vec2 p = (gl_FragCoord.xy - 0.5 * res) / res.y;\n\n  // Camera looking slightly upward across the misty horizon toward the August sunrise.\n  vec3 rd = normalize(vec3(p.x * 1.15, p.y + 0.11, 1.35));\n\n  // Gentle low sunrise (subtle living drift).\n  float sunElev = 0.088 + 0.008 * sin(uTime * 0.12);\n  float sunAzim = 0.14 + 0.018 * cos(uTime * 0.08);\n  vec3 sunDir = normalize(vec3(sunAzim, sunElev, 1.0));\n\n  float sunDot = max(dot(rd, sunDir), 0.0);\n  float skyH = clamp(rd.y * 1.45, 0.0, 1.0);\n\n  vec2 rdXZ = normalize(rd.xz + vec2(1e-5, 0.0));\n  vec2 sunXZ = normalize(sunDir.xz);\n  float azimScatter = pow(max(dot(rdXZ, sunXZ), 0.0), 3.2);\n\n  // --- Rich August morning sky (calibrated for ACES linear->sRGB without washing out) ---\n  vec3 zenithCol = vec3(0.022, 0.068, 0.215);     // Crisp deep morning blue overhead\n  vec3 upperMidCol = vec3(0.075, 0.185, 0.395);   // Clear cerulean\n  vec3 lowerMidCol = vec3(0.285, 0.295, 0.375);   // Soft cool twilight-blue transition\n  vec3 horizonCool = vec3(0.62, 0.41, 0.32);      // Muted rosy-amber horizon away from sun\n  vec3 horizonWarm = vec3(1.12, 0.46, 0.15);      // Glowing August sunrise amber\n\n  vec3 col = mix(horizonCool, lowerMidCol, smoothstep(0.0, 0.20, skyH));\n  col = mix(col, upperMidCol, smoothstep(0.14, 0.52, skyH));\n  col = mix(col, zenithCol, smoothstep(0.40, 1.0, skyH));\n\n  // Directional warm horizon glow near sunrise azimuth.\n  float lowBand = exp(-max(rd.y, 0.0) * 8.2);\n  col += horizonWarm * azimScatter * lowBand * 0.85;\n\n  // Delicate rose-gold dawn belt just above the mist.\n  float roseBelt = exp(-pow((rd.y - 0.095) * 9.5, 2.0));\n  col += vec3(0.38, 0.12, 0.09) * roseBelt * (0.28 + 0.72 * azimScatter);\n\n  // Mie scattering halo + crisp, realistically scaled rising sun disk.\n  float mieWide = pow(sunDot, 12.0) * 0.34;\n  float mieMid = pow(sunDot, 72.0) * 0.78;\n  float mieTight = pow(sunDot, 320.0) * 1.45;\n  float sunDisk = smoothstep(0.99935, 0.99982, sunDot) * 5.0;\n  col += vec3(1.05, 0.52, 0.18) * mieWide;\n  col += vec3(1.25, 0.76, 0.34) * mieMid;\n  col += vec3(1.45, 1.06, 0.62) * mieTight;\n  col += vec3(2.2, 1.65, 1.05) * sunDisk;\n\n  // --- Layered procedural morning clouds with golden sunlit undersides ---\n  if (rd.y > 0.008) {\n    float invY = 1.0 / (rd.y + 0.105);\n    vec2 cloudUv = rd.xz * invY;\n\n    float fadeHorizon = smoothstep(0.008, 0.11, rd.y) * smoothstep(1.15, 0.28, rd.y);\n    float sunProx = pow(sunDot, 3.0);\n\n    // High fine cirrus streaks drifting gently across the blue sky.\n    vec2 cirrusUv = cloudUv * vec2(0.75, 2.65) + vec2(uTime * 0.007, -uTime * 0.003);\n    float cirrusRaw = fbm(cirrusUv * 1.6 + vec2(0.0, fbm3(cirrusUv * 0.8) * 0.9));\n    float cirrusMask = smoothstep(0.50, 0.84, cirrusRaw);\n    vec3 cirrusCol = mix(vec3(0.46, 0.44, 0.52), vec3(1.32, 0.72, 0.36), 0.30 + 0.70 * sunProx);\n    col = mix(col, cirrusCol, cirrusMask * fadeHorizon * 0.52);\n\n    // Lower soft dawn stratus/cumulus banks with directional rim lighting.\n    vec2 stratusUv = cloudUv * vec2(0.58, 1.15) + vec2(uTime * 0.011, 4.7);\n    float sBase = fbm(stratusUv * 1.35);\n    float sLit = fbm(stratusUv * 1.35 + normalize(sunDir.xz) * 0.12);\n    float sMask = smoothstep(0.47, 0.78, sBase);\n    float sRim = clamp((sBase - sLit) * 3.4 + 0.45, 0.0, 1.0);\n\n    vec3 cShadow = vec3(0.11, 0.15, 0.28);\n    vec3 cMid = vec3(0.42, 0.30, 0.36);\n    vec3 cGold = mix(vec3(1.05, 0.58, 0.28), vec3(1.65, 0.98, 0.46), sunProx);\n    vec3 stratusCol = mix(cShadow, cMid, smoothstep(0.15, 0.60, sRim));\n    stratusCol = mix(stratusCol, cGold, smoothstep(0.52, 0.96, sRim) * (0.45 + 0.55 * sunProx));\n\n    col = mix(col, stratusCol, sMask * fadeHorizon * 0.74);\n  }\n\n  // --- Soft crepuscular sunbeams above the canopy ---\n  vec2 sunScreen = vec2(sunDir.x / (sunDir.z / 1.35) / 1.15, sunDir.y / (sunDir.z / 1.35) - 0.11);\n  vec2 toSun = p - sunScreen;\n  float rayAng = atan(toSun.y, toSun.x);\n  float rayNoise = fbm3(vec2(rayAng * 6.0 + 2.3, uTime * 0.02));\n  float rayBand = smoothstep(0.38, 0.85, rayNoise) * exp(-length(toSun) * 2.1) * smoothstep(-0.04, 0.18, rd.y);\n  col += vec3(1.05, 0.58, 0.24) * rayBand * 0.24;\n\n  // --- Organic rolling hills & layered Polish forest silhouette (3 depth planes) ---\n  float xW = rd.x * 1.45;\n\n  // Far ridge (fading softly into morning haze, world-Y elevation gradient)\n  float ridgeFar = 0.016 + forestRidge(xW, 2.3, 0.052, 0.022);\n  float maskFar = smoothstep(ridgeFar + 0.0022, ridgeFar - 0.0022, rd.y);\n  float farGrad = smoothstep(0.03, -0.09, rd.y);\n  vec3 farCol = mix(vec3(0.24, 0.27, 0.34), vec3(0.58, 0.38, 0.28), azimScatter * 0.72);\n  farCol = mix(farCol, vec3(0.40, 0.34, 0.32), farGrad * 0.45);\n  col = mix(col, farCol, maskFar * 0.72);\n\n  // Horizontal golden-blue dew mist veil between far & mid forest layers\n  float veil1 = exp(-pow((rd.y + 0.016) * 24.0, 2.0)) * (0.76 + 0.24 * fbm3(vec2(xW * 2.2 + uTime * 0.03, 1.5)));\n  vec3 veil1Col = mix(vec3(0.36, 0.40, 0.46), vec3(0.92, 0.55, 0.30), azimScatter * 0.72);\n  col = mix(col, veil1Col, veil1 * 0.32);\n\n  // Mid ridge (soft dark blue-pine forest with smooth atmospheric height gradient)\n  float ridgeMid = -0.026 + forestRidge(xW * 1.25 + 6.1, 11.4, 0.048, 0.034);\n  float maskMid = smoothstep(ridgeMid + 0.0018, ridgeMid - 0.0018, rd.y);\n  float midGrad = smoothstep(-0.01, -0.15, rd.y);\n  vec3 midTop = mix(vec3(0.068, 0.105, 0.125), vec3(0.22, 0.15, 0.12), azimScatter * 0.62);\n  vec3 midBot = vec3(0.034, 0.058, 0.064);\n  vec3 midCol = mix(midTop, midBot, midGrad);\n  col = mix(col, midCol, maskMid * 0.94);\n\n  // Ground-hugging August dew mist drifting lazily across the valley\n  float veil2 = exp(-pow((rd.y + 0.082) * 15.0, 2.0)) * (0.62 + 0.38 * fbm3(vec2(xW * 3.1 + uTime * 0.035, rd.y * 5.0 + 7.2)));\n  vec3 veil2Col = mix(vec3(0.20, 0.26, 0.29), vec3(0.66, 0.44, 0.28), azimScatter * 0.58);\n  col = mix(col, veil2Col, veil2 * 0.44);\n\n  // Near forest edge (deep evergreen silhouette grounding the frame)\n  float ridgeNear = -0.095 + forestRidge(xW * 1.55 + 19.3, 27.9, 0.042, 0.044);\n  float maskNear = smoothstep(ridgeNear + 0.0016, ridgeNear - 0.0016, rd.y);\n  float nearGrad = smoothstep(-0.07, -0.26, rd.y);\n  vec3 nearCol = mix(vec3(0.022, 0.046, 0.038), vec3(0.010, 0.022, 0.019), nearGrad);\n  // Subtle directional sunlight bleed across upper treetops ONLY right beneath the sun\n  nearCol += vec3(0.32, 0.17, 0.08) * pow(max(sunDot, 0.0), 10.0) * smoothstep(-0.14, -0.05, rd.y);\n  col = mix(col, nearCol, maskNear * 0.98);\n\n  // Subtle low foreground mist softness near bottom border\n  float lowMist = smoothstep(-0.12, -0.32, rd.y) * (0.55 + 0.45 * fbm3(vec2(xW * 4.0 - uTime * 0.028, 3.3)));\n  vec3 lowMistCol = mix(vec3(0.08, 0.12, 0.13), vec3(0.28, 0.20, 0.16), azimScatter * 0.55);\n  col = mix(col, lowMistCol, lowMist * 0.45);\n\n  // --- Delicate sunlit morning pollen / dew motes ---\n  float motes = 0.0;\n  for (int i = 0; i < 2; i++) {\n    float fi = float(i);\n    vec2 grid = p * (11.0 + fi * 7.0);\n    grid += vec2(uTime * (0.038 + fi * 0.014), -uTime * (0.014 + fi * 0.008) + sin(uTime * 0.35 + fi * 2.1) * 0.22);\n    vec2 id = floor(grid);\n    vec2 f = fract(grid) - 0.5;\n    vec2 jitter = (vec2(hash12(id + fi * 7.3), hash12(id * 1.7 + fi * 11.1)) - 0.5) * 0.65;\n    float d = length(f - jitter);\n    float sparkle = smoothstep(0.055, 0.0, d) * step(0.90, hash12(id + 4.2 + fi * 3.0));\n    float twinkle = 0.35 + 0.65 * (0.5 + 0.5 * sin(uTime * (1.1 + hash12(id) * 1.6) + hash12(id + 1.1) * 6.2831));\n    motes += sparkle * twinkle * (0.2 + 0.8 * pow(sunDot, 2.0));\n  }\n  col += vec3(1.15, 0.82, 0.42) * motes * smoothstep(0.18, -0.18, rd.y) * 0.42;\n\n  // Filmic ACES tone mapping & sRGB gamma encoding\n  col = acesToneMap(col * 1.12);\n  col = pow(max(col, 0.0), vec3(1.0 / 2.2));\n\n  // Very gentle atmospheric vignette (keeps focus centered, zero HUD)\n  vec2 q = vUv - 0.5;\n  col *= 1.0 - 0.24 * dot(q * vec2(1.02, 0.96), q * vec2(1.02, 0.96));\n\n  // 8-bit anti-banding dither\n  float dither = (hash12(gl_FragCoord.xy + fract(uTime) * 37.0) - 0.5) / 255.0;\n  col = clamp(col + dither, 0.0, 1.0);\n\n  fragColor = vec4(col, 1.0);\n}\n"};
+  const __modules = {
+  "core/gl.js": function(__exports, __require) {
+/**
+ * WebGL2 core utilities with detailed shader error line reporting.
+ */
+
+function initGL(canvas, options = {}) {
+  const gl = canvas.getContext('webgl2', {
+    antialias: false,
+    alpha: false,
+    depth: true,
+    stencil: false,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: false,
+    ...options,
+  });
+
+  if (!gl) {
+    console.error('[GL] WebGL2 is not supported in this browser or context.');
+    return null;
+  }
+
+  return gl;
+}
+
+/**
+ * Formats shader source with line numbers and highlights error lines parsed from the compiler log.
+ */
+function formatShaderError(name, typeLabel, source, log) {
+  const lines = source.replace(/\r\n/g, '\n').split('\n');
+  const errorLines = new Set();
+
+  // Matches standard ANGLE/WebGL2/GLSL error formats such as:
+  // "ERROR: 0:42: 'foo' : undeclared identifier"
+  const lineRegex = /ERROR:\s*\d+:(\d+):/gi;
+  let match;
+  while ((match = lineRegex.exec(log)) !== null) {
+    errorLines.add(parseInt(match[1], 10));
+  }
+
+  const parts = [
+    `[GL] ${typeLabel} shader compilation failed: ${name}`,
+    `Compiler log:\n${log.trim()}`,
+    '--- Source with line numbers ---',
+  ];
+
+  const width = String(lines.length).length;
+  for (let i = 0; i < lines.length; i++) {
+    const lineNo = i + 1;
+    const isErr = errorLines.has(lineNo);
+    const marker = isErr ? '>>>' : '   ';
+    const num = String(lineNo).padStart(width, ' ');
+    parts.push(`${marker} ${num} | ${lines[i]}`);
+  }
+
+  return {
+    message: parts.join('\n'),
+    errorLines: Array.from(errorLines).sort((a, b) => a - b),
+  };
+}
+
+function compileShader(gl, type, source, name = 'unnamed') {
+  const shader = gl.createShader(type);
+  const typeLabel = type === gl.VERTEX_SHADER ? 'VERTEX' : 'FRAGMENT';
+
+  if (!shader) {
+    console.error(`[GL] Failed to allocate ${typeLabel} shader object for "${name}".`);
+    return null;
+  }
+
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(shader) || 'Unknown compilation error';
+    const formatted = formatShaderError(name, typeLabel, source, log);
+    console.error(formatted.message);
+    if (formatted.errorLines.length > 0) {
+      const lines = source.replace(/\r\n/g, '\n').split('\n');
+      for (const ln of formatted.errorLines) {
+        const text = lines[ln - 1] ?? '<EOF>';
+        console.error(`[GL] ${name}:${ln} -> ${text.trim()}`);
+      }
+    }
+    gl.deleteShader(shader);
+    return null;
+  }
+
+  return shader;
+}
+
+function createProgram(gl, vertSrc, fragSrc, name = 'program') {
+  const vert = compileShader(gl, gl.VERTEX_SHADER, vertSrc, `${name}.vert`);
+  if (!vert) return null;
+
+  const frag = compileShader(gl, gl.FRAGMENT_SHADER, fragSrc, `${name}.frag`);
+  if (!frag) {
+    gl.deleteShader(vert);
+    return null;
+  }
+
+  const program = gl.createProgram();
+  if (!program) {
+    console.error(`[GL] Failed to allocate WebGLProgram "${name}".`);
+    gl.deleteShader(vert);
+    gl.deleteShader(frag);
+    return null;
+  }
+
+  gl.attachShader(program, vert);
+  gl.attachShader(program, frag);
+  gl.linkProgram(program);
+
+  // Shaders can be safely detached and deleted after linking.
+  gl.detachShader(program, vert);
+  gl.detachShader(program, frag);
+  gl.deleteShader(vert);
+  gl.deleteShader(frag);
+
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(program) || 'Unknown link error';
+    console.error(`[GL] Program link failed: ${name}\n${log.trim()}`);
+    gl.deleteProgram(program);
+    return null;
+  }
+
+  return program;
+}
+
+function resizeCanvas(gl, dprCap = 2) {
+  const canvas = gl.canvas;
+  const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
+  const width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+  const height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+    gl.viewport(0, 0, width, height);
+    return true;
+  }
+  return false;
+}
+
+__exports.initGL = initGL;
+__exports.compileShader = compileShader;
+__exports.createProgram = createProgram;
+__exports.resizeCanvas = resizeCanvas;
+
+  },
+  "core/shaders.js": function(__exports, __require) {
+/**
+ * Loads GLSL shader source seamlessly in both modes:
+ * - Production bundle (index.html): reads from window.__SHADERS__ injected by build.js
+ * - Development mode (dev.html): fetches directly from ./src/<path>
+ */
+async function loadShader(relativePath) {
+  const normalized = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
+
+  if (typeof window !== 'undefined' && window.__SHADERS__ && normalized in window.__SHADERS__) {
+    return window.__SHADERS__[normalized];
+  }
+
+  const response = await fetch(`./src/${normalized}`);
+  if (!response.ok) {
+    throw new Error(`[Shaders] Failed to load "${normalized}" (HTTP ${response.status})`);
+  }
+  return response.text();
+}
+
+__exports.loadShader = loadShader;
+
+  },
+  "main.js": function(__exports, __require) {
+const __dep_0 = __require("core/gl.js"); const { initGL, createProgram, resizeCanvas } = __dep_0;
+const __dep_1 = __require("core/shaders.js"); const { loadShader } = __dep_1;
+
+function showFallbackError(message) {
+  console.error(`[App] ${message}`);
+  const div = document.createElement('div');
+  div.className = 'fallback-error';
+  div.textContent = message;
+  document.body.appendChild(div);
+}
+
+async function start() {
+  const canvas = document.getElementById('scene');
+  if (!canvas) {
+    showFallbackError('Brak elementu <canvas id="scene">.');
+    return;
+  }
+
+  const gl = initGL(canvas);
+  if (!gl) {
+    showFallbackError('Ta przeglądarka nie obsługuje WebGL2 wymaganego do uruchomienia „Świt w Borze”.');
+    return;
+  }
+
+  let vertSrc;
+  let fragSrc;
+  try {
+    [vertSrc, fragSrc] = await Promise.all([
+      loadShader('shaders/fullscreen.vert'),
+      loadShader('shaders/sky.frag'),
+    ]);
+  } catch (err) {
+    showFallbackError(err instanceof Error ? err.message : String(err));
+    return;
+  }
+
+  const program = createProgram(gl, vertSrc, fragSrc, 'sky');
+  if (!program) {
+    showFallbackError('Błąd kompilacji shadera nieba. Sprawdź konsolę (DevTools).');
+    return;
+  }
+
+  const vao = gl.createVertexArray();
+  const uResolution = gl.getUniformLocation(program, 'uResolution');
+  const uTime = gl.getUniformLocation(program, 'uTime');
+
+  let contextLost = false;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    contextLost = true;
+    console.error('[GL] WebGL2 context lost.');
+  });
+
+  canvas.addEventListener('webglcontextrestored', () => {
+    contextLost = false;
+    console.info('[GL] WebGL2 context restored — reloading.');
+    window.location.reload();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+    }
+  });
+
+  const handleResize = () => resizeCanvas(gl, 2);
+  window.addEventListener('resize', handleResize);
+  handleResize();
+
+  const startTime = performance.now();
+
+  function frame(now) {
+    if (!contextLost) {
+      resizeCanvas(gl, 2);
+      const elapsed = (now - startTime) * 0.001;
+
+      gl.useProgram(program);
+      gl.bindVertexArray(vao);
+      gl.uniform2f(uResolution, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      gl.uniform1f(uTime, elapsed);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+}
+
+start();
+
+  }
+  };
+  const __cache = Object.create(null);
+  function __require(id) {
+    if (__cache[id]) return __cache[id];
+    const factory = __modules[id];
+    if (!factory) throw new Error("[Bundle] Missing module: " + id);
+    const exports = Object.create(null);
+    __cache[id] = exports;
+    factory(exports, __require);
+    return exports;
+  }
+  __require("main.js");
+})();
+  </script>
+</body>
+</html>
