@@ -3,6 +3,7 @@ import { vec3Normalize, vec3Cross, mat4Perspective, mat4LookAt, mat4Multiply } f
 import { initNoise, getTerrainHeight, findScenicSpawn } from './core/noise.js';
 import { initGL, loadShaderSource, createProgram, bakeProceduralFloorTexture } from './core/gl.js';
 import { createTerrainMesh, renderTerrain } from './world/terrain.js';
+import { createForestTrees, renderTrees, resolveTreeCollisions } from './world/trees.js';
 
 async function startApp() {
   const canvas = document.getElementById('glcanvas');
@@ -11,20 +12,24 @@ async function startApp() {
 
   initNoise(CONFIG.SEED_STRING);
 
-  const [bakeVs, bakeFs, skyVs, skyFs, terVs, terFs] = await Promise.all([
+  const [bakeVs, bakeFs, skyVs, skyFs, terVs, terFs, treeVs, treeFs] = await Promise.all([
     loadShaderSource('bake_floor.vert'),
     loadShaderSource('bake_floor.frag'),
     loadShaderSource('sky.vert'),
     loadShaderSource('sky.frag'),
     loadShaderSource('terrain.vert'),
-    loadShaderSource('terrain.frag')
+    loadShaderSource('terrain.frag'),
+    loadShaderSource('trees.vert'),
+    loadShaderSource('trees.frag')
   ]);
 
   const floorTex = bakeProceduralFloorTexture(gl, bakeVs, bakeFs);
   const skyProg = createProgram(gl, skyVs, skyFs, 'sky');
   const terProg = createProgram(gl, terVs, terFs, 'terrain');
+  const treesProg = createProgram(gl, treeVs, treeFs, 'trees');
   const skyVao = gl.createVertexArray();
   const terrainMesh = createTerrainMesh(gl);
+  const forestTrees = createForestTrees(gl);
 
   // Kierunek niskiego sierpniowego słońca (~07:15 rano)
   const az = (CONFIG.SUN_AZIMUTH_DEG * Math.PI) / 180.0;
@@ -90,6 +95,15 @@ async function startApp() {
     sunDir: gl.getUniformLocation(terProg, 'uSunDir')
   };
 
+  const treesLoc = {
+    viewProj: gl.getUniformLocation(treesProg, 'uViewProj'),
+    tileOffset: gl.getUniformLocation(treesProg, 'uTileOffset'),
+    time: gl.getUniformLocation(treesProg, 'uTime'),
+    camPos: gl.getUniformLocation(treesProg, 'uCamPos'),
+    sunDir: gl.getUniformLocation(treesProg, 'uSunDir'),
+    species: gl.getUniformLocation(treesProg, 'uSpecies')
+  };
+
   const matProj = new Float32Array(16);
   const matView = new Float32Array(16);
   const matVP = new Float32Array(16);
@@ -104,8 +118,12 @@ async function startApp() {
 
   window.__FOREST_DEBUG__ = {
     mode: '3D-WebGL2-Perspective',
-    stage: '1A',
-    trianglesInScene: terrainMesh.trianglesPerTile * 9,
+    stage: '2A',
+    trianglesInScene: (terrainMesh.trianglesPerTile + forestTrees.trianglesPerTile) * 9,
+    treesPerTile: forestTrees.totalPerTile,
+    pinesPerTile: forestTrees.pineCount,
+    birchesPerTile: forestTrees.birchCount,
+    birchRatio: Number((forestTrees.birchCount / Math.max(1, forestTrees.totalPerTile)).toFixed(3)),
     frames: 0,
     pos: [state.x, state.y, state.z]
   };
@@ -135,6 +153,7 @@ async function startApp() {
       const W = CONFIG.WORLD_SIZE;
       state.x = ((state.x % W) + W) % W;
       state.z = ((state.z % W) + W) % W;
+      resolveTreeCollisions(state, forestTrees.colliders);
     }
 
     const groundY = getTerrainHeight(state.x, state.z);
@@ -191,6 +210,14 @@ async function startApp() {
     gl.uniform3fv(terLoc.sunDir, sunDir);
 
     renderTerrain(gl, terrainMesh, terLoc.tileOffset, state.x, state.z);
+
+    // 3. Drzewostan 3D (sosny zwyczajne i brzozy brodawkowate, WebGL2 Instancing)
+    gl.useProgram(treesProg);
+    gl.uniformMatrix4fv(treesLoc.viewProj, false, matVP);
+    gl.uniform1f(treesLoc.time, t);
+    gl.uniform3fv(treesLoc.camPos, eye);
+    gl.uniform3fv(treesLoc.sunDir, sunDir);
+    renderTrees(gl, forestTrees, treesLoc, state.x, state.z, camForward);
 
     window.__FOREST_DEBUG__.frames++;
     window.__FOREST_DEBUG__.pos = [

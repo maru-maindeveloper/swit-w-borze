@@ -19,7 +19,7 @@
 <body>
   <canvas id="glcanvas"></canvas>
   <div id="tab-menu">
-    <h2>Świt w Borze — Etap 1A (3D)</h2>
+    <h2>Świt w Borze — Etap 2A (3D)</h2>
     <p><b>Kliknij w ekran</b>: rozglądanie myszką</p>
     <p><b>WASD + Shift</b>: spacer / trucht po pagórkach</p>
     <p><b>Strzałki</b>: rozglądanie z klawiatury</p>
@@ -29,7 +29,7 @@
   <script>
 (function(){
 "use strict";
-window.__SHADERS__ = {"bake_floor.vert":"#version 300 es\nout vec2 vUv;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vUv = p;\n  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n","bake_floor.frag":"#version 300 es\nprecision highp float;\nin vec2 vUv;\nout vec4 fragColor;\n\nfloat ihash(ivec2 p, int per) {\n  ivec2 w = ivec2(p.x & (per - 1), p.y & (per - 1));\n  int n = w.x * 374761393 + w.y * 668265263;\n  n = (n ^ (n >> 13)) * 1274126177;\n  return float((n ^ (n >> 16)) & 65535) / 65535.0;\n}\n\nfloat pnoise(vec2 uv, int per) {\n  vec2 g = uv * float(per);\n  ivec2 i = ivec2(floor(g));\n  vec2 f = fract(g);\n  vec2 u = f * f * (3.0 - 2.0 * f);\n  float a = ihash(i, per);\n  float b = ihash(i + ivec2(1, 0), per);\n  float c = ihash(i + ivec2(0, 1), per);\n  float d = ihash(i + ivec2(1, 1), per);\n  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);\n}\n\nvoid main() {\n  // R: Poduszki mchu (rokietnik / bielistka)\n  float mossCushion = pnoise(vUv, 16) * 0.55 + pnoise(vUv, 32) * 0.30 + pnoise(vUv, 64) * 0.15;\n  mossCushion = smoothstep(0.25, 0.85, mossCushion);\n\n  // G: Krzyżujące się sosnowe igliwie\n  float n1 = pnoise(vec2(vUv.x * 4.0 + vUv.y, vUv.y - vUv.x * 0.5), 64);\n  float n2 = pnoise(vec2(vUv.x - vUv.y * 3.0, vUv.y * 3.0 + vUv.x), 64);\n  float needles = clamp((n1 + n2) * 0.55, 0.0, 1.0);\n\n  // B: Ziarna piaszczysto-gliniastej moreny i drobny żwirek\n  float sandGrain = pnoise(vUv, 128) * 0.65 + pnoise(vUv, 64) * 0.35;\n\n  // A: Złożona mapa mikro-wysokości do cieniowania bump 3D\n  float microH = mossCushion * 0.50 + needles * 0.30 + sandGrain * 0.20;\n  fragColor = vec4(mossCushion, needles, sandGrain, microH);\n}\n","sky.vert":"#version 300 es\nout vec2 vNdc;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vNdc = p * 2.0 - 1.0;\n  gl_Position = vec4(vNdc, 1.0, 1.0);\n}\n","sky.frag":"#version 300 es\nprecision highp float;\nin vec2 vNdc;\nout vec4 fragColor;\n\nuniform vec3 uCamForward;\nuniform vec3 uCamRight;\nuniform vec3 uCamUp;\nuniform vec2 uTanFovAspect;\nuniform vec3 uSunDir;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nvoid main() {\n  vec3 ray = normalize(\n    uCamForward +\n    vNdc.x * uTanFovAspect.x * uCamRight +\n    vNdc.y * uTanFovAspect.y * uCamUp\n  );\n\n  float up = clamp(ray.y, -0.15, 1.0);\n  float sunDot = max(dot(ray, uSunDir), 0.0);\n\n  // Sierpniowy poranek ~07:15: chłodny błękit w zenicie, złoto-morelowa mgiełka nad horyzontem\n  vec3 zenithCol = vec3(0.16, 0.34, 0.68);\n  vec3 horizonCol = vec3(0.76, 0.72, 0.64);\n  vec3 warmGlow = vec3(1.15, 0.72, 0.36);\n\n  float hFactor = pow(1.0 - max(up, 0.0), 3.4);\n  vec3 sky = mix(zenithCol, horizonCol, hFactor);\n  sky += warmGlow * pow(sunDot, 5.0) * (0.45 + 0.55 * hFactor);\n  sky += vec3(1.6, 1.15, 0.65) * pow(sunDot, 48.0) * 0.9;\n\n  // Tarcza niskiego porannego słońca\n  float sunDisc = smoothstep(0.99935, 0.99975, dot(ray, uSunDir));\n  sky += vec3(5.5, 4.2, 2.4) * sunDisc;\n\n  // Dolna półsfera w kolorze przyziemnej mgły\n  vec3 mistBase = mix(vec3(0.55, 0.60, 0.62), vec3(0.95, 0.76, 0.52), pow(sunDot, 4.0));\n  if (ray.y < 0.0) {\n    sky = mix(sky, mistBase, clamp(-ray.y * 6.0, 0.0, 1.0));\n  }\n\n  vec3 mapped = pow(acesFilm(sky), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","terrain.vert":"#version 300 es\nlayout(location = 0) in vec3 aPos;\nlayout(location = 1) in vec3 aNormal;\nlayout(location = 2) in vec2 aBiome;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\n\nout vec3 vWorldPos;\nout vec3 vNormal;\nout vec2 vBiome;\n\nvoid main() {\n  vec3 wp = vec3(aPos.x + uTileOffset.x, aPos.y, aPos.z + uTileOffset.y);\n  vWorldPos = wp;\n  vNormal = aNormal;\n  vBiome = aBiome;\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","terrain.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vNormal;\nin vec2 vBiome;\nout vec4 fragColor;\n\nuniform sampler2D uFloorTex;\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash21(vec2 p) {\n  p = fract(p * vec2(123.34, 456.21));\n  p += dot(p, p + 45.32);\n  return fract(p.x * p.y);\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  // Dwie skale próbkowania proceduralnej tekstury runa (eliminuje powtarzalność)\n  vec4 detailNear = texture(uFloorTex, vWorldPos.xz * 0.42);\n  vec4 detailMacro = texture(uFloorTex, vWorldPos.xz * 0.085 + vec2(0.37, 0.71));\n\n  float mossPat = mix(detailNear.r, detailMacro.r, 0.35);\n  float needlePat = detailNear.g;\n  float sandPat = detailNear.b;\n\n  vec3 N = normalize(vNormal);\n  float slope = 1.0 - clamp(N.y, 0.0, 1.0);\n  float moisture = vBiome.x;\n  float clearing = vBiome.y;\n\n  // Wagi biomów Ziemi Łódzkiej: mech w nieckach, igliwie na stokach, gliniasty piasek na skarpach\n  float sandWeight = smoothstep(0.14, 0.34, slope + (detailMacro.b - 0.5) * 0.12);\n  float mossWeight = clamp(moisture * 1.15 + (mossPat - 0.45) * 0.55 - sandWeight * 1.3, 0.0, 1.0);\n  mossWeight = mix(mossWeight, mossWeight * 1.25, clearing * 0.4);\n\n  // Kolory organiczne (przestrzeń liniowa HDR)\n  vec3 colPineLitter = mix(vec3(0.085, 0.052, 0.028), vec3(0.155, 0.098, 0.050), needlePat);\n  vec3 colMoss = mix(vec3(0.038, 0.095, 0.026), vec3(0.115, 0.215, 0.052), mossPat);\n  vec3 colMeadowMoss = vec3(0.145, 0.240, 0.065);\n  colMoss = mix(colMoss, colMeadowMoss, clearing * 0.55);\n  vec3 colSandyClay = mix(vec3(0.24, 0.17, 0.10), vec3(0.38, 0.29, 0.18), sandPat);\n\n  vec3 albedo = mix(colPineLitter, colMoss, mossWeight);\n  albedo = mix(albedo, colSandyClay, sandWeight);\n\n  // Mikro-relief 3D podłoża zanikający płynnie z odległością (zero migotania w oddali)\n  float bumpFade = exp(-dist * 0.045);\n  float eps = 0.03;\n  float hC = detailNear.a;\n  float hX = texture(uFloorTex, (vWorldPos.xz + vec2(eps, 0.0)) * 0.42).a;\n  float hZ = texture(uFloorTex, (vWorldPos.xz + vec2(0.0, eps)) * 0.42).a;\n  vec3 bump = vec3((hC - hX) * 1.8, 0.0, (hC - hZ) * 1.8) * bumpFade;\n  N = normalize(N + bump);\n\n  // Oświetlenie: niskie złote słońce + chłodne światło nieba + ciepłe odbicie od runa\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  // Miękkie samo-cieniowanie makro-pagórków o świcie\n  float horizonShadow = smoothstep(-0.04, 0.16, dot(normalize(vNormal), uSunDir));\n  vec3 sunRadiance = vec3(2.55, 1.72, 0.92) * horizonShadow;\n\n  vec3 skyAmbient = mix(vec3(0.055, 0.065, 0.055), vec3(0.11, 0.16, 0.24), N.y * 0.5 + 0.5);\n  float ao = mix(0.68, 1.0, detailNear.a) * mix(0.82, 1.0, clamp((vWorldPos.y + 4.0) * 0.12, 0.0, 1.0));\n\n  vec3 color = albedo * (sunRadiance * NdotL + skyAmbient * ao);\n\n  // Poranna rosa skrząca się na mchu i polankach pod słońce\n  vec3 H = normalize(uSunDir + V);\n  float wetSpec = pow(max(dot(N, H), 0.0), 42.0) * (0.18 + 0.45 * mossWeight) * horizonShadow;\n  vec2 dewCell = floor(vWorldPos.xz * 26.0);\n  float dewSparkle = step(0.965, hash21(dewCell)) * pow(max(dot(N, H), 0.0), 140.0) * mossWeight * exp(-dist * 0.09);\n  color += vec3(1.8, 1.55, 1.15) * (wetSpec * 0.25 + dewSparkle * 2.4 * horizonShadow);\n\n  // Wolumetryczna mgła radiacyjna — wyraźnie gęstsza w wilgotnych nieckach i parowach!\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.2, -1.5) * 0.34);\n  float fogAmount = 1.0 - exp(-dist * (0.0052 + 0.0085 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n"};
+window.__SHADERS__ = {"bake_floor.vert":"#version 300 es\nout vec2 vUv;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vUv = p;\n  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n","bake_floor.frag":"#version 300 es\nprecision highp float;\nin vec2 vUv;\nout vec4 fragColor;\n\nfloat ihash(ivec2 p, int per) {\n  ivec2 w = ivec2(p.x & (per - 1), p.y & (per - 1));\n  int n = w.x * 374761393 + w.y * 668265263;\n  n = (n ^ (n >> 13)) * 1274126177;\n  return float((n ^ (n >> 16)) & 65535) / 65535.0;\n}\n\nfloat pnoise(vec2 uv, int per) {\n  vec2 g = uv * float(per);\n  ivec2 i = ivec2(floor(g));\n  vec2 f = fract(g);\n  vec2 u = f * f * (3.0 - 2.0 * f);\n  float a = ihash(i, per);\n  float b = ihash(i + ivec2(1, 0), per);\n  float c = ihash(i + ivec2(0, 1), per);\n  float d = ihash(i + ivec2(1, 1), per);\n  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);\n}\n\nvoid main() {\n  // R: Poduszki mchu (rokietnik / bielistka)\n  float mossCushion = pnoise(vUv, 16) * 0.55 + pnoise(vUv, 32) * 0.30 + pnoise(vUv, 64) * 0.15;\n  mossCushion = smoothstep(0.25, 0.85, mossCushion);\n\n  // G: Krzyżujące się sosnowe igliwie\n  float n1 = pnoise(vec2(vUv.x * 4.0 + vUv.y, vUv.y - vUv.x * 0.5), 64);\n  float n2 = pnoise(vec2(vUv.x - vUv.y * 3.0, vUv.y * 3.0 + vUv.x), 64);\n  float needles = clamp((n1 + n2) * 0.55, 0.0, 1.0);\n\n  // B: Ziarna piaszczysto-gliniastej moreny i drobny żwirek\n  float sandGrain = pnoise(vUv, 128) * 0.65 + pnoise(vUv, 64) * 0.35;\n\n  // A: Złożona mapa mikro-wysokości do cieniowania bump 3D\n  float microH = mossCushion * 0.50 + needles * 0.30 + sandGrain * 0.20;\n  fragColor = vec4(mossCushion, needles, sandGrain, microH);\n}\n","sky.vert":"#version 300 es\nout vec2 vNdc;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vNdc = p * 2.0 - 1.0;\n  gl_Position = vec4(vNdc, 1.0, 1.0);\n}\n","sky.frag":"#version 300 es\nprecision highp float;\nin vec2 vNdc;\nout vec4 fragColor;\n\nuniform vec3 uCamForward;\nuniform vec3 uCamRight;\nuniform vec3 uCamUp;\nuniform vec2 uTanFovAspect;\nuniform vec3 uSunDir;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nvoid main() {\n  vec3 ray = normalize(\n    uCamForward +\n    vNdc.x * uTanFovAspect.x * uCamRight +\n    vNdc.y * uTanFovAspect.y * uCamUp\n  );\n\n  float up = clamp(ray.y, -0.15, 1.0);\n  float sunDot = max(dot(ray, uSunDir), 0.0);\n\n  // Sierpniowy poranek ~07:15: chłodny błękit w zenicie, złoto-morelowa mgiełka nad horyzontem\n  vec3 zenithCol = vec3(0.16, 0.34, 0.68);\n  vec3 horizonCol = vec3(0.76, 0.72, 0.64);\n  vec3 warmGlow = vec3(1.15, 0.72, 0.36);\n\n  float hFactor = pow(1.0 - max(up, 0.0), 3.4);\n  vec3 sky = mix(zenithCol, horizonCol, hFactor);\n  sky += warmGlow * pow(sunDot, 5.0) * (0.45 + 0.55 * hFactor);\n  sky += vec3(1.6, 1.15, 0.65) * pow(sunDot, 48.0) * 0.9;\n\n  // Tarcza niskiego porannego słońca\n  float sunDisc = smoothstep(0.99935, 0.99975, dot(ray, uSunDir));\n  sky += vec3(5.5, 4.2, 2.4) * sunDisc;\n\n  // Dolna półsfera w kolorze przyziemnej mgły\n  vec3 mistBase = mix(vec3(0.55, 0.60, 0.62), vec3(0.95, 0.76, 0.52), pow(sunDot, 4.0));\n  if (ray.y < 0.0) {\n    sky = mix(sky, mistBase, clamp(-ray.y * 6.0, 0.0, 1.0));\n  }\n\n  vec3 mapped = pow(acesFilm(sky), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","terrain.vert":"#version 300 es\nlayout(location = 0) in vec3 aPos;\nlayout(location = 1) in vec3 aNormal;\nlayout(location = 2) in vec2 aBiome;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\n\nout vec3 vWorldPos;\nout vec3 vNormal;\nout vec2 vBiome;\n\nvoid main() {\n  vec3 wp = vec3(aPos.x + uTileOffset.x, aPos.y, aPos.z + uTileOffset.y);\n  vWorldPos = wp;\n  vNormal = aNormal;\n  vBiome = aBiome;\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","terrain.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vNormal;\nin vec2 vBiome;\nout vec4 fragColor;\n\nuniform sampler2D uFloorTex;\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash21(vec2 p) {\n  p = fract(p * vec2(123.34, 456.21));\n  p += dot(p, p + 45.32);\n  return fract(p.x * p.y);\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  // Dwie skale próbkowania proceduralnej tekstury runa (eliminuje powtarzalność)\n  vec4 detailNear = texture(uFloorTex, vWorldPos.xz * 0.42);\n  vec4 detailMacro = texture(uFloorTex, vWorldPos.xz * 0.085 + vec2(0.37, 0.71));\n\n  float mossPat = mix(detailNear.r, detailMacro.r, 0.35);\n  float needlePat = detailNear.g;\n  float sandPat = detailNear.b;\n\n  vec3 N = normalize(vNormal);\n  float slope = 1.0 - clamp(N.y, 0.0, 1.0);\n  float moisture = vBiome.x;\n  float clearing = vBiome.y;\n\n  // Wagi biomów Ziemi Łódzkiej: mech w nieckach, igliwie na stokach, gliniasty piasek na skarpach\n  float sandWeight = smoothstep(0.14, 0.34, slope + (detailMacro.b - 0.5) * 0.12);\n  float mossWeight = clamp(moisture * 1.15 + (mossPat - 0.45) * 0.55 - sandWeight * 1.3, 0.0, 1.0);\n  mossWeight = mix(mossWeight, mossWeight * 1.25, clearing * 0.4);\n\n  // Kolory organiczne (przestrzeń liniowa HDR)\n  vec3 colPineLitter = mix(vec3(0.085, 0.052, 0.028), vec3(0.155, 0.098, 0.050), needlePat);\n  vec3 colMoss = mix(vec3(0.038, 0.095, 0.026), vec3(0.115, 0.215, 0.052), mossPat);\n  vec3 colMeadowMoss = vec3(0.145, 0.240, 0.065);\n  colMoss = mix(colMoss, colMeadowMoss, clearing * 0.55);\n  vec3 colSandyClay = mix(vec3(0.24, 0.17, 0.10), vec3(0.38, 0.29, 0.18), sandPat);\n\n  vec3 albedo = mix(colPineLitter, colMoss, mossWeight);\n  albedo = mix(albedo, colSandyClay, sandWeight);\n\n  // Mikro-relief 3D podłoża zanikający płynnie z odległością (zero migotania w oddali)\n  float bumpFade = exp(-dist * 0.045);\n  float eps = 0.03;\n  float hC = detailNear.a;\n  float hX = texture(uFloorTex, (vWorldPos.xz + vec2(eps, 0.0)) * 0.42).a;\n  float hZ = texture(uFloorTex, (vWorldPos.xz + vec2(0.0, eps)) * 0.42).a;\n  vec3 bump = vec3((hC - hX) * 1.8, 0.0, (hC - hZ) * 1.8) * bumpFade;\n  N = normalize(N + bump);\n\n  // Oświetlenie: niskie złote słońce + chłodne światło nieba + ciepłe odbicie od runa\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  // Miękkie samo-cieniowanie makro-pagórków o świcie\n  float horizonShadow = smoothstep(-0.04, 0.16, dot(normalize(vNormal), uSunDir));\n  vec3 sunRadiance = vec3(2.55, 1.72, 0.92) * horizonShadow;\n\n  vec3 skyAmbient = mix(vec3(0.055, 0.065, 0.055), vec3(0.11, 0.16, 0.24), N.y * 0.5 + 0.5);\n  float ao = mix(0.68, 1.0, detailNear.a) * mix(0.82, 1.0, clamp((vWorldPos.y + 4.0) * 0.12, 0.0, 1.0));\n\n  vec3 color = albedo * (sunRadiance * NdotL + skyAmbient * ao);\n\n  // Poranna rosa skrząca się na mchu i polankach pod słońce\n  vec3 H = normalize(uSunDir + V);\n  float wetSpec = pow(max(dot(N, H), 0.0), 42.0) * (0.18 + 0.45 * mossWeight) * horizonShadow;\n  vec2 dewCell = floor(vWorldPos.xz * 26.0);\n  float dewSparkle = step(0.965, hash21(dewCell)) * pow(max(dot(N, H), 0.0), 140.0) * mossWeight * exp(-dist * 0.09);\n  color += vec3(1.8, 1.55, 1.15) * (wetSpec * 0.25 + dewSparkle * 2.4 * horizonShadow);\n\n  // Wolumetryczna mgła radiacyjna — wyraźnie gęstsza w wilgotnych nieckach i parowach!\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.2, -1.5) * 0.34);\n  float fogAmount = 1.0 - exp(-dist * (0.0052 + 0.0085 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","trees.vert":"#version 300 es\nlayout(location = 0) in vec3 aPos;\nlayout(location = 1) in vec3 aNormal;\nlayout(location = 2) in float aPart;\n\nlayout(location = 3) in vec3 aInstPos;\nlayout(location = 4) in vec2 aInstScale;\nlayout(location = 5) in float aInstRot;\nlayout(location = 6) in float aInstPhase;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\nuniform float uTime;\nuniform float uSpecies;\n\nout vec3 vWorldPos;\nout vec3 vNormal;\nout vec3 vLocalPos;\nout float vPart;\nout float vHeightFrac;\nout float vHeightMeters;\nout float vPhase;\n\nvoid main() {\n  float baseH = mix(18.0, 13.0, uSpecies);\n  float heightFrac = clamp(aPos.y / baseH, 0.0, 1.0);\n\n  vec3 scaled = vec3(aPos.x * aInstScale.y, aPos.y * aInstScale.x, aPos.z * aInstScale.y);\n\n  float c = cos(aInstRot);\n  float s = sin(aInstRot);\n  vec3 rotPos = vec3(\n    scaled.x * c - scaled.z * s,\n    scaled.y,\n    scaled.x * s + scaled.z * c\n  );\n\n  vec3 wp = rotPos + aInstPos + vec3(uTileOffset.x, 0.0, uTileOffset.y);\n\n  // Kołysanie na porannym wietrze — zakotwiczone w ziemi, mocniejsze w koronach i u smukłych brzóz\n  float gustPhase = (aInstPos.x + uTileOffset.x) * 0.045 + (aInstPos.z + uTileOffset.y) * 0.032;\n  float gust = 0.65 + 0.35 * sin(uTime * 0.42 + gustPhase);\n  float swaySpeed = mix(0.85, 1.32, uSpecies);\n  float swayAmp = mix(0.28, 0.48, uSpecies) * aInstScale.x;\n  float swayCurve = heightFrac * heightFrac * (0.45 + 0.55 * heightFrac);\n\n  float windX = sin(uTime * swaySpeed + aInstPhase + gustPhase * 0.5) * 0.72\n              + sin(uTime * swaySpeed * 2.13 + aInstPhase * 1.7) * 0.28;\n  float windZ = cos(uTime * swaySpeed * 0.87 + aInstPhase * 1.3 + gustPhase * 0.3) * 0.65\n              + sin(uTime * swaySpeed * 1.71 + aInstPhase * 0.9) * 0.35;\n\n  wp.x += windX * swayCurve * swayAmp * gust;\n  wp.z += windZ * swayCurve * swayAmp * 0.75 * gust;\n\n  // Drobne drżenie igliwia i przewieszających się liści brzozy\n  if (aPart > 0.5) {\n    float leafAmp = mix(0.035, 0.085, uSpecies) * gust;\n    float leafFreq = mix(2.3, 3.8, uSpecies);\n    float lf = sin(uTime * leafFreq + aInstPhase * 3.1 + aPos.x * 2.2 + aPos.z * 2.6 + aPos.y * 1.5);\n    wp.x += lf * leafAmp;\n    wp.y += cos(uTime * (leafFreq * 1.17) + aInstPhase * 2.4 + aPos.x * 3.1) * leafAmp * 0.65;\n    wp.z += sin(uTime * (leafFreq * 0.93) + aInstPhase * 1.9 + aPos.z * 2.9) * leafAmp;\n  }\n\n  vec3 invScaledN = vec3(\n    aNormal.x / max(aInstScale.y, 0.01),\n    aNormal.y / max(aInstScale.x, 0.01),\n    aNormal.z / max(aInstScale.y, 0.01)\n  );\n  vec3 worldNormal = normalize(vec3(\n    invScaledN.x * c - invScaledN.z * s,\n    invScaledN.y,\n    invScaledN.x * s + invScaledN.z * c\n  ));\n\n  vWorldPos = wp;\n  vNormal = worldNormal;\n  vLocalPos = aPos;\n  vPart = aPart;\n  vHeightFrac = heightFrac;\n  vHeightMeters = scaled.y;\n  vPhase = aInstPhase;\n\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","trees.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vNormal;\nin vec3 vLocalPos;\nin float vPart;\nin float vHeightFrac;\nin float vHeightMeters;\nin float vPhase;\n\nout vec4 fragColor;\n\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\nuniform float uSpecies;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash31(vec3 p) {\n  p = fract(p * 0.1031);\n  p += dot(p, p.yzx + 33.33);\n  return fract((p.x + p.y) * p.z);\n}\n\nfloat noise3(vec3 x) {\n  vec3 i = floor(x);\n  vec3 f = fract(x);\n  f = f * f * (3.0 - 2.0 * f);\n\n  float n000 = hash31(i + vec3(0.0, 0.0, 0.0));\n  float n100 = hash31(i + vec3(1.0, 0.0, 0.0));\n  float n010 = hash31(i + vec3(0.0, 1.0, 0.0));\n  float n110 = hash31(i + vec3(1.0, 1.0, 0.0));\n  float n001 = hash31(i + vec3(0.0, 0.0, 1.0));\n  float n101 = hash31(i + vec3(1.0, 0.0, 1.0));\n  float n011 = hash31(i + vec3(0.0, 1.0, 1.0));\n  float n111 = hash31(i + vec3(1.0, 1.0, 1.0));\n\n  float nx00 = mix(n000, n100, f.x);\n  float nx10 = mix(n010, n110, f.x);\n  float nx01 = mix(n001, n101, f.x);\n  float nx11 = mix(n011, n111, f.x);\n\n  float nxy0 = mix(nx00, nx10, f.y);\n  float nxy1 = mix(nx01, nx11, f.y);\n  return mix(nxy0, nxy1, f.z);\n}\n\nfloat fbm3(vec3 p) {\n  float v = 0.0;\n  float a = 0.5;\n  for (int i = 0; i < 3; i++) {\n    v += a * noise3(p);\n    p = p * 2.04 + vec3(17.1, 31.7, 11.3);\n    a *= 0.5;\n  }\n  return v;\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n  vec3 N = normalize(vNormal);\n\n  float detailFade = exp(-dist * 0.02);\n  vec3 pOff = vLocalPos + vec3(vPhase * 3.1, vPhase * 0.7, vPhase * 2.3);\n  float angle = atan(vLocalPos.z, vLocalPos.x);\n\n  vec3 albedo;\n  float roughness = 0.85;\n  float sssWeight = 0.0;\n  float ao = 1.0;\n  float foliageGrain = 0.5;\n\n  if (vPart < 0.5) {\n    // --- KORA PROCEDURALNA 3D ---\n    float contactAO = mix(0.42, 1.0, smoothstep(-0.05, 0.65, vHeightMeters));\n\n    if (uSpecies < 0.5) {\n      // Sosna zwyczajna: głęboko spękana szaro-brunatna kora u dołu,\n      // płynnie przechodząca powyżej ~50% wysokości w ciepłą cynamonowo-rdzawą łuszczącą się korę\n      float groove = fbm3(vec3(angle * 5.8 + vPhase, vLocalPos.y * 0.95, angle * 2.1));\n      float ridge = abs(noise3(vec3(angle * 13.5 + vPhase * 2.0, vLocalPos.y * 2.1, pOff.x * 2.5)) - 0.5) * 2.0;\n      float plates = smoothstep(0.18, 0.72, ridge);\n      float flakes = fbm3(vec3(angle * 6.8 + vPhase, vLocalPos.y * 3.4, pOff.z * 1.8));\n\n      vec3 darkBark = mix(vec3(0.035, 0.029, 0.025), vec3(0.145, 0.112, 0.088), groove * 0.6 + plates * 0.4);\n      darkBark *= mix(0.45, 1.18, plates);\n\n      vec3 cinnamonBark = mix(vec3(0.32, 0.118, 0.042), vec3(0.66, 0.27, 0.095), flakes);\n      float flakeEdge = smoothstep(0.46, 0.76, noise3(vec3(angle * 9.5, vLocalPos.y * 5.2, vPhase)));\n      cinnamonBark = mix(cinnamonBark, vec3(0.76, 0.36, 0.14), flakeEdge * 0.45);\n\n      float transNoise = (noise3(vec3(angle * 2.5, vLocalPos.y * 0.45, vPhase)) - 0.5) * 0.16;\n      float upperMask = smoothstep(0.36, 0.56, vHeightFrac + transNoise);\n      albedo = mix(darkBark, cinnamonBark, upperMask);\n\n      // Subtelny mech przy korzeniowej nasadzie pnia\n      float baseMoss = (1.0 - smoothstep(0.0, 1.45, vHeightMeters)) * smoothstep(0.38, 0.72, groove);\n      baseMoss *= clamp(1.0 - max(dot(N, uSunDir), 0.0) * 0.55, 0.35, 1.0);\n      albedo = mix(albedo, vec3(0.048, 0.105, 0.026), baseMoss * 0.55);\n\n      ao = mix(0.52, 1.0, plates) * contactAO * mix(0.80, 1.0, smoothstep(0.0, 2.5, vHeightMeters));\n\n      float bAmt = mix(0.52, 0.24, upperMask) * detailFade;\n      vec3 tang = normalize(cross(vec3(0.0, 1.0, 0.001), N));\n      N = normalize(N + tang * ((plates - 0.5) * 1.8 + (groove - 0.5) * 0.9) * bAmt);\n      roughness = mix(0.95, 0.76, upperMask);\n    } else {\n      // Brzoza brodawkowata: ciemna spękana nasada (0-1.3m), wyżej biała kora z poziomymi czarnymi przetchlinkami\n      float baseNoise = (fbm3(vec3(angle * 4.0 + vPhase, vLocalPos.y * 1.8, pOff.z)) - 0.5) * 0.52;\n      float darkBaseMask = 1.0 - smoothstep(0.92, 1.38, vHeightMeters + baseNoise);\n\n      float fine = fbm3(vec3(angle * 5.0 + vPhase, vLocalPos.y * 2.8, pOff.x * 2.0));\n      vec3 whiteBark = mix(vec3(0.70, 0.68, 0.62), vec3(0.95, 0.93, 0.88), fine);\n      whiteBark = mix(whiteBark, vec3(0.82, 0.73, 0.62), smoothstep(0.58, 0.96, vHeightFrac) * 0.14);\n\n      // Wyraźne poziome czarne przetchlinki\n      float lentBand = noise3(vec3(angle * 1.25 + vPhase * 1.7, vLocalPos.y * 12.8, pOff.z * 0.7));\n      float lentCut = noise3(vec3(angle * 5.2 + vPhase, vLocalPos.y * 4.0, pOff.x * 1.4));\n      float lenticel = smoothstep(0.61, 0.76, lentBand) * smoothstep(0.24, 0.58, lentCut);\n\n      // Ciemne rombowe blizny po odpadłych gałązkach\n      float scarN = noise3(vec3(angle * 2.2 + vPhase * 3.0, vLocalPos.y * 2.15, 1.7));\n      float scar = smoothstep(0.78, 0.87, scarN) * (1.0 - darkBaseMask);\n\n      float markMask = clamp(lenticel * 0.96 + scar * 0.92, 0.0, 1.0);\n      whiteBark = mix(whiteBark, vec3(0.035, 0.032, 0.028), markMask);\n\n      // Głęboko spękana ciemna nasada brzozy\n      float baseCrack = smoothstep(0.26, 0.66, noise3(vec3(angle * 10.5 + vPhase, vLocalPos.y * 3.8, pOff.x)));\n      vec3 birchBase = mix(vec3(0.03, 0.026, 0.024), vec3(0.15, 0.135, 0.118), baseCrack * 0.82 + fine * 0.22);\n\n      albedo = mix(whiteBark, birchBase, darkBaseMask);\n      ao = mix(1.0, mix(0.55, 1.0, baseCrack), darkBaseMask) * (1.0 - markMask * 0.25) * contactAO;\n\n      vec3 tang = normalize(cross(vec3(0.0, 1.0, 0.001), N));\n      float bumpVal = mix((lenticel - 0.5) * -0.7, (baseCrack - 0.5) * 1.7, darkBaseMask);\n      N = normalize(N + tang * bumpVal * 0.28 * detailFade);\n      roughness = mix(0.70, 0.93, darkBaseMask);\n    }\n  } else {\n    // --- KORONY (IGLIWIE SOSNY / LIŚCIE BRZOZY) ---\n    float nCoarse = fbm3(pOff * 1.55);\n    float nMid = noise3(pOff * 5.2);\n    float nFine = noise3(pOff * 13.0);\n    float grain = nCoarse * 0.45 + nMid * 0.35 + nFine * 0.20;\n    foliageGrain = grain;\n\n    if (uSpecies < 0.5) {\n      // Głęboka, nasycona zieleń sosny zwyczajnej\n      vec3 deepPine = vec3(0.011, 0.034, 0.016);\n      vec3 midPine = vec3(0.028, 0.072, 0.024);\n      vec3 sunlitTip = vec3(0.062, 0.125, 0.032);\n      albedo = mix(deepPine, midPine, smoothstep(0.22, 0.68, grain));\n      albedo = mix(albedo, sunlitTip, smoothstep(0.54, 0.92, grain) * smoothstep(-0.15, 0.65, N.y));\n      sssWeight = 0.48;\n    } else {\n      // Świeże złocisto-zielone liście brzozy w sierpniowym świetle\n      vec3 shadowLeaf = vec3(0.024, 0.068, 0.018);\n      vec3 freshLeaf = vec3(0.078, 0.168, 0.028);\n      vec3 goldLeaf = vec3(0.185, 0.238, 0.044);\n      albedo = mix(shadowLeaf, freshLeaf, smoothstep(0.18, 0.66, grain));\n      float tipGold = smoothstep(0.48, 0.86, nCoarse) * smoothstep(-0.25, 0.72, N.y * 0.55 + vHeightFrac * 0.5);\n      albedo = mix(albedo, goldLeaf, tipGold * 0.52);\n      sssWeight = 0.85;\n    }\n\n    vec3 bumpVec = vec3(\n      noise3(pOff * 7.8 + vec3(3.1, 0.0, 0.0)) - 0.5,\n      noise3(pOff * 7.8 + vec3(0.0, 5.2, 0.0)) - 0.5,\n      noise3(pOff * 7.8 + vec3(0.0, 0.0, 7.4)) - 0.5\n    );\n    N = normalize(N + bumpVec * mix(0.62, 0.72, uSpecies) * detailFade);\n\n    // Wyraźne samo-cieniowanie spodu kęp i głębi korony (mocna plastyczność 3D!)\n    ao = mix(0.38, 1.0, smoothstep(-0.75, 0.68, vNormal.y)) * mix(0.58, 1.0, nCoarse);\n    roughness = 0.78;\n  }\n\n  // Oświetlenie spójne z terrain.frag: niskie złote słońce + chłodne światło nieba + odbicie z runa\n  float rawNdotL = dot(N, uSunDir);\n  float wrap = (vPart > 0.5) ? 0.16 : 0.05;\n  float NdotL = clamp((rawNdotL + wrap) / (1.0 + wrap), 0.0, 1.0);\n\n  vec3 sunRadiance = vec3(2.55, 1.72, 0.92);\n  vec3 groundBounce = vec3(0.058, 0.055, 0.032);\n  vec3 skyTop = vec3(0.11, 0.165, 0.245);\n  vec3 skyAmbient = mix(groundBounce, skyTop, N.y * 0.5 + 0.5);\n\n  vec3 color = albedo * (sunRadiance * NdotL * (0.38 + 0.62 * ao) + skyAmbient * ao);\n\n  // Prześwitywanie koron pod słońce (subsurface scattering: pow(max(dot(V, -uSunDir), 0.0), 3.0))\n  // Skoncentrowane na cieńszych krawędziach kęp, żeby wnętrza koron pozostały głęboko zielone!\n  if (vPart > 0.5) {\n    float sss = pow(max(dot(V, -uSunDir), 0.0), 3.0);\n    float rim = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 1.45);\n    float thinness = mix(0.22, 1.0, rim) * mix(0.35, 1.0, foliageGrain);\n    vec3 sssTint = mix(vec3(0.16, 0.34, 0.06), vec3(0.68, 0.64, 0.12), uSpecies);\n    float sssGain = mix(0.42, 0.68, uSpecies);\n    color += sssTint * vec3(2.1, 1.45, 0.65) * sss * sssWeight * thinness * sssGain;\n  } else if (uSpecies < 0.5 && vHeightFrac > 0.35) {\n    // Ciepły poranny blask na łuszczącej się cynamonowej korze górnej części sosny\n    vec3 H = normalize(uSunDir + V);\n    float barkRim = pow(max(dot(N, H), 0.0), 16.0) * smoothstep(0.36, 0.58, vHeightFrac);\n    color += vec3(1.1, 0.48, 0.18) * barkRim * 0.22;\n  } else if (uSpecies >= 0.5) {\n    vec3 H = normalize(uSunDir + V);\n    float birchRim = pow(max(dot(N, H), 0.0), 22.0) * (1.0 - roughness * 0.7);\n    color += vec3(1.1, 0.92, 0.70) * birchRim * 0.12;\n  }\n\n  // Wolumetryczna mgła dolinowa — IDENTYCZNA z terrain.frag\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.2, -1.5) * 0.34);\n  float fogAmount = 1.0 - exp(-dist * (0.0052 + 0.0085 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n"};
 
 // --- src/config.js ---
 const CONFIG = {
@@ -375,6 +375,610 @@ function renderTerrain(gl, mesh, uTileOffsetLoc, playerX, playerZ) {
   gl.bindVertexArray(null);
 }
 
+// --- src/world/trees.js ---
+function createTreeRng(seedStr) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  let s = h || 1;
+  return function nextRand() {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function treeWrappedDist(x1, z1, x2, z2, W) {
+  let dx = x1 - x2;
+  let dz = z1 - z2;
+  if (dx > W * 0.5) dx -= W;
+  else if (dx < -W * 0.5) dx += W;
+  if (dz > W * 0.5) dz -= W;
+  else if (dz < -W * 0.5) dz += W;
+  return Math.hypot(dx, dz);
+}
+
+// Prosty deterministyczny szum trygonometryczny 3D do deformacji kęp igliwia/liści
+function treeDeformNoise(x, y, z, seed) {
+  return (
+    Math.sin(x * 2.13 + z * 1.47 + seed) * 0.42 +
+    Math.sin(y * 3.07 - x * 1.83 + seed * 1.7) * 0.30 +
+    Math.sin(z * 4.19 + y * 2.31 - seed * 0.8) * 0.28
+  );
+}
+
+// Buduje gładką rurę (pień, gałąź, suchy tylec) wzdłuż tablicy punktów krzywej
+function appendTreeTube(builder, points, radii, radialSegs, part, flareAmp, flareLobes, flarePhase) {
+  const baseIdx = builder.positions.length / 3;
+  const rings = points.length;
+
+  for (let i = 0; i < rings; i++) {
+    const p = points[i];
+    const pPrev = points[Math.max(0, i - 1)];
+    const pNext = points[Math.min(rings - 1, i + 1)];
+    const tan = vec3Normalize(pNext[0] - pPrev[0], pNext[1] - pPrev[1], pNext[2] - pPrev[2]);
+
+    const ref = Math.abs(tan[1]) > 0.92 ? [0, 0, 1] : [0, 1, 0];
+    const sideRaw = vec3Cross(ref[0], ref[1], ref[2], tan[0], tan[1], tan[2]);
+    const side = vec3Normalize(sideRaw[0], sideRaw[1], sideRaw[2]);
+    const fwd = vec3Cross(tan[0], tan[1], tan[2], side[0], side[1], side[2]);
+
+    const tRing = i / Math.max(1, rings - 1);
+    const flareWeight = flareAmp > 0 ? Math.pow(Math.max(0, 1.0 - tRing * 4.5), 2.0) : 0.0;
+
+    for (let j = 0; j < radialSegs; j++) {
+      const ang = (j / radialSegs) * Math.PI * 2.0;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      const lobe = flareWeight > 0 ? (1.0 + flareAmp * flareWeight * Math.cos(flareLobes * ang + flarePhase)) : 1.0;
+      const r = radii[i] * lobe;
+
+      const nx = side[0] * ca + fwd[0] * sa;
+      const ny = side[1] * ca + fwd[1] * sa;
+      const nz = side[2] * ca + fwd[2] * sa;
+
+      builder.positions.push(p[0] + nx * r, p[1] + ny * r, p[2] + nz * r);
+      builder.normals.push(nx, ny, nz);
+      builder.parts.push(part);
+    }
+  }
+
+  for (let i = 0; i < rings - 1; i++) {
+    const r0 = baseIdx + i * radialSegs;
+    const r1 = baseIdx + (i + 1) * radialSegs;
+    for (let j = 0; j < radialSegs; j++) {
+      const jn = (j + 1) % radialSegs;
+      const a = r0 + j;
+      const b = r0 + jn;
+      const c = r1 + jn;
+      const d = r1 + j;
+      // CCW patrząc z zewnątrz
+      builder.indices.push(a, b, c, a, c, d);
+    }
+  }
+
+  // Zamknięcie końca gałęzi / czubka pnia
+  const tipCenterIdx = builder.positions.length / 3;
+  const pLast = points[rings - 1];
+  const pPrev = points[Math.max(0, rings - 2)];
+  const tipN = vec3Normalize(pLast[0] - pPrev[0], pLast[1] - pPrev[1], pLast[2] - pPrev[2]);
+  builder.positions.push(pLast[0] + tipN[0] * 0.02, pLast[1] + tipN[1] * 0.02, pLast[2] + tipN[2] * 0.02);
+  builder.normals.push(tipN[0], tipN[1], tipN[2]);
+  builder.parts.push(part);
+  const lastRingStart = baseIdx + (rings - 1) * radialSegs;
+  for (let j = 0; j < radialSegs; j++) {
+    const jn = (j + 1) % radialSegs;
+    builder.indices.push(lastRingStart + j, lastRingStart + jn, tipCenterIdx);
+  }
+}
+
+// Buduje zdeformowaną szumem kępę igliwia (spłaszczona) lub przewieszających się liści (wydłużona w dół)
+function appendFoliageCluster(builder, cx, cy, cz, rx, ry, rz, latSegs, lonSegs, seed, mode) {
+  const baseIdx = builder.positions.length / 3;
+  const vertCount = (latSegs + 1) * (lonSegs + 1);
+  const localPos = new Float32Array(vertCount * 3);
+  const localNormAcc = new Float32Array(vertCount * 3);
+
+  let k = 0;
+  for (let i = 0; i <= latSegs; i++) {
+    const v = i / latSegs;
+    const phi = v * Math.PI; // 0 = góra, PI = dół
+    const sp = Math.sin(phi);
+    const cp = Math.cos(phi);
+
+    for (let j = 0; j <= lonSegs; j++) {
+      const u = j / lonSegs;
+      const theta = u * Math.PI * 2.0;
+      const ct = Math.cos(theta);
+      const st = Math.sin(theta);
+
+      let dx = sp * ct;
+      let dy = cp;
+      let dz = sp * st;
+
+      const n = treeDeformNoise(dx * 1.4, dy * 1.4, dz * 1.4, seed);
+      const n2 = treeDeformNoise(dx * 3.1, dy * 2.6, dz * 3.1, seed * 2.3 + 4.1);
+
+      let px, py, pz;
+      if (mode === 'pine') {
+        // Spłaszczona, organicznie pofalowana poduszka igliwia sosnowego (gładkie łuki bez ostrych kantów)
+        const flatBot = dy < 0.0 ? (1.0 - 0.36 * (-dy)) : (1.0 + 0.16 * dy);
+        const lobeWave = 1.0 + 0.11 * Math.sin(theta * 4.0 + seed * 1.9) + 0.07 * Math.cos(theta * 7.0 - seed * 2.7);
+        const rimBump = lobeWave * (1.0 + n * 0.18 + n2 * 0.09);
+        px = dx * rx * rimBump;
+        py = dy * ry * flatBot * (1.0 + n * 0.20 + n2 * 0.08);
+        pz = dz * rz * rimBump;
+      } else {
+        // Przewieszająca się, miękka kępa drobnych liści brzozy
+        const droop = Math.max(0.0, -dy);
+        const taper = dy > 0.0 ? (1.0 - 0.30 * dy) : (1.0 - 0.24 * droop * droop);
+        const swayX = droop * droop * 0.18 * Math.sin(seed * 1.7);
+        const swayZ = droop * droop * 0.18 * Math.cos(seed * 2.1);
+        const ruffle = 1.0 + 0.10 * Math.sin(theta * 5.0 + phi * 2.0 + seed) + n * 0.17 + n2 * 0.10;
+        px = (dx * rx * taper + swayX) * ruffle;
+        py = dy * ry * (1.0 + n * 0.14);
+        pz = (dz * rz * taper + swayZ) * ruffle;
+      }
+
+      localPos[k * 3] = cx + px;
+      localPos[k * 3 + 1] = cy + py;
+      localPos[k * 3 + 2] = cz + pz;
+      k++;
+    }
+  }
+
+  const stride = lonSegs + 1;
+  const tris = [];
+  for (let i = 0; i < latSegs; i++) {
+    for (let j = 0; j < lonSegs; j++) {
+      const a = i * stride + j;
+      const b = (i + 1) * stride + j;
+      const c = (i + 1) * stride + (j + 1);
+      const d = i * stride + (j + 1);
+
+      // Orientacja CCW patrząc z zewnątrz:
+      // Na górnym biegunie (i == 0) a==d (zdegenerowany jest a,d,c), zostaje a,c,b.
+      // Na dolnym biegunie (i == latSegs-1) b==c (zdegenerowany jest a,c,b), zostaje a,d,c.
+      if (i < latSegs - 1) tris.push(a, c, b);
+      if (i > 0) tris.push(a, d, c);
+    }
+  }
+
+  for (let t = 0; t < tris.length; t += 3) {
+    const ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
+    const ax = localPos[ia * 3], ay = localPos[ia * 3 + 1], az = localPos[ia * 3 + 2];
+    const e1x = localPos[ib * 3] - ax, e1y = localPos[ib * 3 + 1] - ay, e1z = localPos[ib * 3 + 2] - az;
+    const e2x = localPos[ic * 3] - ax, e2y = localPos[ic * 3 + 1] - ay, e2z = localPos[ic * 3 + 2] - az;
+    const nx = e1y * e2z - e1z * e2y;
+    const ny = e1z * e2x - e1x * e2z;
+    const nz = e1x * e2y - e1y * e2x;
+
+    localNormAcc[ia * 3] += nx; localNormAcc[ia * 3 + 1] += ny; localNormAcc[ia * 3 + 2] += nz;
+    localNormAcc[ib * 3] += nx; localNormAcc[ib * 3 + 1] += ny; localNormAcc[ib * 3 + 2] += nz;
+    localNormAcc[ic * 3] += nx; localNormAcc[ic * 3 + 1] += ny; localNormAcc[ic * 3 + 2] += nz;
+  }
+
+  for (let i = 0; i < vertCount; i++) {
+    const px = localPos[i * 3];
+    const py = localPos[i * 3 + 1];
+    const pz = localPos[i * 3 + 2];
+    builder.positions.push(px, py, pz);
+
+    // Mieszamy normalną siatki z gładkim wektorem od środka kępy — miękkie objętościowe cieniowanie koron
+    const fn = vec3Normalize(localNormAcc[i * 3], localNormAcc[i * 3 + 1], localNormAcc[i * 3 + 2]);
+    const on = vec3Normalize(px - cx, (py - cy) * (mode === 'pine' ? 1.8 : 1.15), pz - cz);
+    const blend = mode === 'pine' ? 0.58 : 0.62;
+    const n = vec3Normalize(
+      fn[0] * (1.0 - blend) + on[0] * blend,
+      fn[1] * (1.0 - blend) + on[1] * blend,
+      fn[2] * (1.0 - blend) + on[2] * blend
+    );
+    builder.normals.push(n[0], n[1], n[2]);
+    builder.parts.push(1.0);
+  }
+
+  for (let t = 0; t < tris.length; t++) {
+    builder.indices.push(baseIdx + tris[t]);
+  }
+}
+
+// Sosna zwyczajna — kanoniczna wysokość 18m (skalowana per instancja na 14-22m)
+function buildPineGeometry() {
+  const b = { positions: [], normals: [], parts: [], indices: [] };
+
+  const trunkPts = [];
+  const trunkRadii = [];
+  const rings = 11;
+  for (let i = 0; i < rings; i++) {
+    const t = i / (rings - 1);
+    const y = -0.75 + t * 17.35; // zagłębiony w ziemi o 0.75m -> nigdy nie wisi na stoku
+    const bendX = Math.sin(t * 2.5) * 0.34 + t * t * 0.28;
+    const bendZ = Math.cos(t * 2.1 + 0.6) * 0.22 - 0.14;
+    trunkPts.push([bendX, y, bendZ]);
+
+    let r;
+    if (y < 1.8) {
+      const f = Math.max(0, (1.8 - y) / 2.55);
+      r = 0.255 + f * f * 0.19; // rozszerzenie korzeniowe przy ziemi
+    } else {
+      const hT = (y - 1.8) / 14.8;
+      r = 0.255 * Math.pow(1.0 - hT * 0.78, 1.08);
+    }
+    trunkRadii.push(r);
+  }
+  appendTreeTube(b, trunkPts, trunkRadii, 8, 0.0, 0.24, 5, 0.4);
+
+  const sampleTrunk = (yTarget) => {
+    const t = Math.max(0, Math.min(1, (yTarget + 0.75) / 17.35));
+    return [
+      Math.sin(t * 2.5) * 0.34 + t * t * 0.28,
+      yTarget,
+      Math.cos(t * 2.1 + 0.6) * 0.22 - 0.14
+    ];
+  };
+
+  // Krótkie, naturalnie wygięte suche dolne tylce (charakterystyczne dla polskich sosen borowych)
+  const stubs = [
+    { y: 5.4, ang: 0.45, len: 0.56, lift: 0.14, r0: 0.068 },
+    { y: 6.9, ang: 2.35, len: 0.72, lift: -0.06, r0: 0.074 },
+    { y: 8.3, ang: 4.15, len: 0.48, lift: 0.18, r0: 0.062 },
+    { y: 9.4, ang: 1.18, len: 0.78, lift: 0.08, r0: 0.078 },
+    { y: 10.3, ang: 5.20, len: 0.64, lift: 0.20, r0: 0.068 }
+  ];
+  for (const st of stubs) {
+    const o = sampleTrunk(st.y);
+    const ca = Math.cos(st.ang), sa = Math.sin(st.ang);
+    const sCa = Math.cos(st.ang + 0.45), sSa = Math.sin(st.ang + 0.45);
+    appendTreeTube(b, [
+      [o[0], o[1], o[2]],
+      [o[0] + ca * st.len * 0.52, o[1] + st.lift * 0.28 - 0.04, o[2] + sa * st.len * 0.52],
+      [o[0] + ca * st.len * 0.85 + sCa * 0.12, o[1] + st.lift, o[2] + sa * st.len * 0.85 + sSa * 0.12]
+    ], [st.r0, st.r0 * 0.56, 0.016], 4, 0.0, 0, 0, 0);
+  }
+
+  // Wysoko osadzona, nieregularna korona: 7 spłaszczonych kęp igliwia + wygięte konary
+  const clumps = [
+    { y: 12.1, ang: 0.25, dist: 2.25, cy: 13.0, rx: 2.45, ry: 0.92, rz: 2.15, seed: 1.2 },
+    { y: 12.6, ang: 2.35, dist: 2.45, cy: 13.55, rx: 2.65, ry: 0.98, rz: 2.25, seed: 3.7 },
+    { y: 13.3, ang: 4.25, dist: 2.15, cy: 14.35, rx: 2.35, ry: 0.90, rz: 2.15, seed: 6.1 },
+    { y: 14.0, ang: 1.18, dist: 2.05, cy: 15.15, rx: 2.30, ry: 0.88, rz: 2.00, seed: 9.4 },
+    { y: 14.6, ang: 3.35, dist: 1.85, cy: 15.85, rx: 2.15, ry: 0.86, rz: 2.10, seed: 12.2 },
+    { y: 15.1, ang: 5.38, dist: 1.55, cy: 16.35, rx: 2.05, ry: 0.82, rz: 1.90, seed: 15.8 },
+    // Czapa szczytowa
+    { y: 16.4, ang: 0.8, dist: 0.35, cy: 17.15, rx: 2.75, ry: 1.10, rz: 2.45, seed: 19.3 }
+  ];
+
+  for (let i = 0; i < clumps.length; i++) {
+    const cl = clumps[i];
+    const ca = Math.cos(cl.ang), sa = Math.sin(cl.ang);
+    const o = sampleTrunk(cl.y);
+    const tx = o[0] + ca * cl.dist;
+    const tz = o[2] + sa * cl.dist;
+    const ty = cl.cy - cl.ry * 0.28;
+
+    if (i < clumps.length - 1) {
+      const midX = o[0] + ca * cl.dist * 0.52;
+      const midZ = o[2] + sa * cl.dist * 0.52;
+      const midY = o[1] + (ty - o[1]) * 0.32 - 0.12;
+      appendTreeTube(b, [
+        [o[0], o[1], o[2]],
+        [midX, midY, midZ],
+        [tx * 0.86 + o[0] * 0.14, ty, tz * 0.86 + o[2] * 0.14]
+      ], [0.115 - i * 0.008, 0.072 - i * 0.005, 0.032], 5, 0.0, 0, 0, 0);
+    }
+
+    appendFoliageCluster(b, tx, cl.cy, tz, cl.rx, cl.ry, cl.rz, 7, 12, cl.seed, 'pine');
+  }
+
+  return b;
+}
+
+// Brzoza brodawkowata — kanoniczna wysokość 13m (skalowana per instancja na 10-16m)
+function buildBirchGeometry() {
+  const b = { positions: [], normals: [], parts: [], indices: [] };
+
+  const trunkPts = [];
+  const trunkRadii = [];
+  const rings = 10;
+  for (let i = 0; i < rings; i++) {
+    const t = i / (rings - 1);
+    const y = -0.65 + t * 12.65; // zagłębiona w ziemi o 0.65m
+    const leanX = t * t * 0.68 + Math.sin(t * 3.1) * 0.16;
+    const leanZ = Math.sin(t * 2.2) * 0.24;
+    trunkPts.push([leanX, y, leanZ]);
+
+    let r;
+    if (y < 1.35) {
+      const f = Math.max(0, (1.35 - y) / 2.0);
+      r = 0.145 + f * f * 0.095;
+    } else {
+      const hT = (y - 1.35) / 10.65;
+      r = 0.145 * Math.pow(1.0 - hT * 0.84, 1.05);
+    }
+    trunkRadii.push(r);
+  }
+  appendTreeTube(b, trunkPts, trunkRadii, 7, 0.0, 0.16, 4, 1.1);
+
+  const sampleTrunk = (yTarget) => {
+    const t = Math.max(0, Math.min(1, (yTarget + 0.65) / 12.65));
+    return [
+      t * t * 0.68 + Math.sin(t * 3.1) * 0.16,
+      yTarget,
+      Math.sin(t * 2.2) * 0.24
+    ];
+  };
+
+  // Smukłe wznoszące się konary brzozy z ażurowym ulistnieniem
+  const branches = [
+    { y: 4.5, ang: 0.35, len: 2.35, rise: 2.05, r0: 0.056, seed: 2.1 },
+    { y: 5.2, ang: 2.45, len: 2.55, rise: 2.25, r0: 0.058, seed: 4.4 },
+    { y: 6.1, ang: 4.45, len: 2.25, rise: 2.15, r0: 0.052, seed: 6.9 },
+    { y: 7.0, ang: 1.42, len: 2.05, rise: 2.10, r0: 0.048, seed: 9.2 },
+    { y: 7.9, ang: 3.42, len: 1.85, rise: 2.05, r0: 0.044, seed: 11.7 },
+    { y: 8.8, ang: 5.42, len: 1.55, rise: 1.95, r0: 0.040, seed: 14.1 },
+    { y: 9.8, ang: 0.95, len: 1.15, rise: 1.85, r0: 0.034, seed: 16.6 }
+  ];
+
+  for (let i = 0; i < branches.length; i++) {
+    const br = branches[i];
+    const ca = Math.cos(br.ang), sa = Math.sin(br.ang);
+    const o = sampleTrunk(br.y);
+    const p1 = [o[0] + ca * br.len * 0.52, o[1] + br.rise * 0.62, o[2] + sa * br.len * 0.52];
+    const p2 = [o[0] + ca * br.len, o[1] + br.rise * 0.88, o[2] + sa * br.len];
+    appendTreeTube(b, [o, p1, p2], [br.r0, br.r0 * 0.58, 0.014], 4, 0.0, 0, 0, 0);
+
+    // Przewieszające się drobne kępy liści (ażurowe, zwiewne zasłony)
+    appendFoliageCluster(
+      b,
+      p2[0], p2[1] - 0.56, p2[2],
+      0.66, 1.30, 0.62,
+      5, 8, br.seed, 'birch'
+    );
+    const sAng = br.ang + 0.58;
+    appendFoliageCluster(
+      b,
+      p1[0] + Math.cos(sAng) * 0.56, p1[1] - 0.44, p1[2] + Math.sin(sAng) * 0.56,
+      0.58, 1.08, 0.56,
+      5, 8, br.seed + 3.3, 'birch'
+    );
+  }
+
+  // Górna ażurowa partia korony brzozy
+  const topO = sampleTrunk(11.6);
+  appendFoliageCluster(b, topO[0] + 0.14, topO[1] + 0.60, topO[2] - 0.08, 0.84, 1.48, 0.78, 5, 8, 21.4, 'birch');
+  appendFoliageCluster(b, topO[0] - 0.52, topO[1] - 0.18, topO[2] + 0.44, 0.66, 1.18, 0.62, 5, 8, 25.1, 'birch');
+
+  return b;
+}
+
+function uploadTreeMesh(gl, geo, instancesFloat32, instanceCount) {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+
+  const vertCount = geo.positions.length / 3;
+  const interleaved = new Float32Array(vertCount * 7);
+  for (let i = 0; i < vertCount; i++) {
+    interleaved[i * 7 + 0] = geo.positions[i * 3 + 0];
+    interleaved[i * 7 + 1] = geo.positions[i * 3 + 1];
+    interleaved[i * 7 + 2] = geo.positions[i * 3 + 2];
+    interleaved[i * 7 + 3] = geo.normals[i * 3 + 0];
+    interleaved[i * 7 + 4] = geo.normals[i * 3 + 1];
+    interleaved[i * 7 + 5] = geo.normals[i * 3 + 2];
+    interleaved[i * 7 + 6] = geo.parts[i];
+  }
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, interleaved, gl.STATIC_DRAW);
+
+  const vStride = 7 * 4;
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, vStride, 0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, vStride, 3 * 4);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 1, gl.FLOAT, false, vStride, 6 * 4);
+
+  const ebo = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+  const indices = new Uint16Array(geo.indices);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+
+  // Bufor instancji: pos(3) + scale(2) + rotY(1) + windPhase(1) = 7 floatów
+  const instVbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+  gl.bufferData(gl.ARRAY_BUFFER, instancesFloat32, gl.STATIC_DRAW);
+
+  const iStride = 7 * 4;
+  gl.enableVertexAttribArray(3);
+  gl.vertexAttribPointer(3, 3, gl.FLOAT, false, iStride, 0);
+  gl.vertexAttribDivisor(3, 1);
+
+  gl.enableVertexAttribArray(4);
+  gl.vertexAttribPointer(4, 2, gl.FLOAT, false, iStride, 3 * 4);
+  gl.vertexAttribDivisor(4, 1);
+
+  gl.enableVertexAttribArray(5);
+  gl.vertexAttribPointer(5, 1, gl.FLOAT, false, iStride, 5 * 4);
+  gl.vertexAttribDivisor(5, 1);
+
+  gl.enableVertexAttribArray(6);
+  gl.vertexAttribPointer(6, 1, gl.FLOAT, false, iStride, 6 * 4);
+  gl.vertexAttribDivisor(6, 1);
+
+  gl.bindVertexArray(null);
+
+  return {
+    vao,
+    indexCount: indices.length,
+    instanceCount,
+    trianglesPerInstance: indices.length / 3
+  };
+}
+function createForestTrees(gl) {
+  const W = CONFIG.WORLD_SIZE;
+  const rng = createTreeRng(CONFIG.SEED_STRING + '-DRZEWOSTAN-2A');
+  const spawn = findScenicSpawn();
+
+  const pineData = [];
+  const birchData = [];
+  const colliders = [];
+
+  // Siatka 30x30 z losowym przesunięciem -> ~680-730 drzew na kafelek po wykluczeniu polan
+  const gridN = 30;
+  const cell = W / gridN;
+
+  for (let gz = 0; gz < gridN; gz++) {
+    for (let gx = 0; gx < gridN; gx++) {
+      const jitterX = (rng() - 0.5) * cell * 0.84;
+      const jitterZ = (rng() - 0.5) * cell * 0.84;
+      const x = (((gx + 0.5) * cell + jitterX) % W + W) % W;
+      const z = (((gz + 0.5) * cell + jitterZ) % W + W) % W;
+
+      // Drobna naturalna zmienność zagęszczenia (~88% przeżywa)
+      if (rng() > 0.88) continue;
+
+      // Nie stawiaj pnia w promieniu 5m wokół miejsca startowego
+      if (treeWrappedDist(x, z, spawn[0], spawn[1], W) < 5.0) continue;
+
+      const groundY = getTerrainHeight(x, z);
+      const n = getTerrainNormal(x, z);
+      const biome = getTerrainBiome(x, z, groundY, n[1]);
+      const moisture = biome[0];
+      const clearing = biome[1];
+
+      // Omiń otwarte polanki
+      if (clearing > 0.45) continue;
+
+      // Unikaj skrajnie stromych skarp
+      if (n[1] < 0.72) continue;
+
+      // Brzoza brodawkowata (~22%): wilgotne niecki (moisture > 0.52) i skraje polan
+      const isClearingEdge = clearing > 0.05 && clearing <= 0.45;
+      const isMoistHollow = moisture > 0.52;
+      let birchChance = 0.0;
+      if (isClearingEdge) birchChance = 0.56;
+      else if (isMoistHollow) birchChance = 0.46;
+
+      const isBirch = rng() < birchChance;
+      const rotY = rng() * Math.PI * 2.0;
+      const windPhase = rng() * Math.PI * 2.0;
+
+      if (isBirch) {
+        const targetH = 10.0 + rng() * 6.0; // 10-16m
+        const heightScale = targetH / 13.0;
+        const radiusScale = Math.max(0.76, Math.min(1.24, heightScale * (0.90 + rng() * 0.24)));
+        birchData.push(x, groundY, z, heightScale, radiusScale, rotY, windPhase);
+        colliders.push({ x, z, r: 0.16 * radiusScale });
+      } else {
+        const targetH = 14.0 + rng() * 8.0; // 14-22m
+        const heightScale = targetH / 18.0;
+        const radiusScale = Math.max(0.78, Math.min(1.28, heightScale * (0.92 + rng() * 0.24)));
+        pineData.push(x, groundY, z, heightScale, radiusScale, rotY, windPhase);
+        colliders.push({ x, z, r: 0.26 * radiusScale });
+      }
+    }
+  }
+
+  const pineGeo = buildPineGeometry();
+  const birchGeo = buildBirchGeometry();
+
+  const pineCount = pineData.length / 7;
+  const birchCount = birchData.length / 7;
+
+  const pineMesh = uploadTreeMesh(gl, pineGeo, new Float32Array(pineData), pineCount);
+  const birchMesh = uploadTreeMesh(gl, birchGeo, new Float32Array(birchData), birchCount);
+
+  return {
+    pineMesh,
+    birchMesh,
+    pineCount,
+    birchCount,
+    totalPerTile: pineCount + birchCount,
+    trianglesPerTile: pineCount * pineMesh.trianglesPerInstance + birchCount * birchMesh.trianglesPerInstance,
+    colliders
+  };
+}
+
+// Renderuje drzewa na siatce 3x3 kafelków 200x200m (z konserwatywnym odrzucaniem kafelków za kamerą)
+function renderTrees(gl, forest, loc, playerX, playerZ, camForward) {
+  const W = CONFIG.WORLD_SIZE;
+  const baseTileX = Math.floor(playerX / W);
+  const baseTileZ = Math.floor(playerZ / W);
+  const halfW = W * 0.5;
+  const fx = camForward[0], fz = camForward[2];
+
+  // Sosny (uSpecies = 0.0)
+  gl.uniform1f(loc.species, 0.0);
+  gl.bindVertexArray(forest.pineMesh.vao);
+  for (let tz = -1; tz <= 1; tz++) {
+    for (let tx = -1; tx <= 1; tx++) {
+      const ox = (baseTileX + tx) * W;
+      const oz = (baseTileZ + tz) * W;
+      // Kafelek w całości za plecami kamery (połowa przekątnej ~141m + zapas na korony)
+      const dx = ox + halfW - playerX;
+      const dz = oz + halfW - playerZ;
+      if (dx * fx + dz * fz < -162.0) continue;
+      gl.uniform2f(loc.tileOffset, ox, oz);
+      gl.drawElementsInstanced(gl.TRIANGLES, forest.pineMesh.indexCount, gl.UNSIGNED_SHORT, 0, forest.pineMesh.instanceCount);
+    }
+  }
+
+  // Brzozy (uSpecies = 1.0)
+  gl.uniform1f(loc.species, 1.0);
+  gl.bindVertexArray(forest.birchMesh.vao);
+  for (let tz = -1; tz <= 1; tz++) {
+    for (let tx = -1; tx <= 1; tx++) {
+      const ox = (baseTileX + tx) * W;
+      const oz = (baseTileZ + tz) * W;
+      const dx = ox + halfW - playerX;
+      const dz = oz + halfW - playerZ;
+      if (dx * fx + dz * fz < -162.0) continue;
+      gl.uniform2f(loc.tileOffset, ox, oz);
+      gl.drawElementsInstanced(gl.TRIANGLES, forest.birchMesh.indexCount, gl.UNSIGNED_SHORT, 0, forest.birchMesh.instanceCount);
+    }
+  }
+
+  gl.bindVertexArray(null);
+}
+
+// Płynna kolizja kołowa gracza z pniami w bieżącym kafelku (promień pnia + 0.32m, zawijanie na krawędziach)
+function resolveTreeCollisions(state, colliders) {
+  const W = CONFIG.WORLD_SIZE;
+  const halfW = W * 0.5;
+  const playerRadius = 0.32;
+
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      let dx = state.x - c.x;
+      let dz = state.z - c.z;
+      if (dx > halfW) dx -= W;
+      else if (dx < -halfW) dx += W;
+      if (dz > halfW) dz -= W;
+      else if (dz < -halfW) dz += W;
+
+      const minDist = c.r + playerRadius;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq);
+        if (dist > 0.0001) {
+          const push = (minDist - dist) / dist;
+          state.x += dx * push;
+          state.z += dz * push;
+        } else {
+          state.x += minDist;
+        }
+        state.x = ((state.x % W) + W) % W;
+        state.z = ((state.z % W) + W) % W;
+      }
+    }
+  }
+}
+
 // --- src/main.js ---
 async function startApp() {
   const canvas = document.getElementById('glcanvas');
@@ -383,20 +987,24 @@ async function startApp() {
 
   initNoise(CONFIG.SEED_STRING);
 
-  const [bakeVs, bakeFs, skyVs, skyFs, terVs, terFs] = await Promise.all([
+  const [bakeVs, bakeFs, skyVs, skyFs, terVs, terFs, treeVs, treeFs] = await Promise.all([
     loadShaderSource('bake_floor.vert'),
     loadShaderSource('bake_floor.frag'),
     loadShaderSource('sky.vert'),
     loadShaderSource('sky.frag'),
     loadShaderSource('terrain.vert'),
-    loadShaderSource('terrain.frag')
+    loadShaderSource('terrain.frag'),
+    loadShaderSource('trees.vert'),
+    loadShaderSource('trees.frag')
   ]);
 
   const floorTex = bakeProceduralFloorTexture(gl, bakeVs, bakeFs);
   const skyProg = createProgram(gl, skyVs, skyFs, 'sky');
   const terProg = createProgram(gl, terVs, terFs, 'terrain');
+  const treesProg = createProgram(gl, treeVs, treeFs, 'trees');
   const skyVao = gl.createVertexArray();
   const terrainMesh = createTerrainMesh(gl);
+  const forestTrees = createForestTrees(gl);
 
   // Kierunek niskiego sierpniowego słońca (~07:15 rano)
   const az = (CONFIG.SUN_AZIMUTH_DEG * Math.PI) / 180.0;
@@ -462,6 +1070,15 @@ async function startApp() {
     sunDir: gl.getUniformLocation(terProg, 'uSunDir')
   };
 
+  const treesLoc = {
+    viewProj: gl.getUniformLocation(treesProg, 'uViewProj'),
+    tileOffset: gl.getUniformLocation(treesProg, 'uTileOffset'),
+    time: gl.getUniformLocation(treesProg, 'uTime'),
+    camPos: gl.getUniformLocation(treesProg, 'uCamPos'),
+    sunDir: gl.getUniformLocation(treesProg, 'uSunDir'),
+    species: gl.getUniformLocation(treesProg, 'uSpecies')
+  };
+
   const matProj = new Float32Array(16);
   const matView = new Float32Array(16);
   const matVP = new Float32Array(16);
@@ -476,8 +1093,12 @@ async function startApp() {
 
   window.__FOREST_DEBUG__ = {
     mode: '3D-WebGL2-Perspective',
-    stage: '1A',
-    trianglesInScene: terrainMesh.trianglesPerTile * 9,
+    stage: '2A',
+    trianglesInScene: (terrainMesh.trianglesPerTile + forestTrees.trianglesPerTile) * 9,
+    treesPerTile: forestTrees.totalPerTile,
+    pinesPerTile: forestTrees.pineCount,
+    birchesPerTile: forestTrees.birchCount,
+    birchRatio: Number((forestTrees.birchCount / Math.max(1, forestTrees.totalPerTile)).toFixed(3)),
     frames: 0,
     pos: [state.x, state.y, state.z]
   };
@@ -507,6 +1128,7 @@ async function startApp() {
       const W = CONFIG.WORLD_SIZE;
       state.x = ((state.x % W) + W) % W;
       state.z = ((state.z % W) + W) % W;
+      resolveTreeCollisions(state, forestTrees.colliders);
     }
 
     const groundY = getTerrainHeight(state.x, state.z);
@@ -563,6 +1185,14 @@ async function startApp() {
     gl.uniform3fv(terLoc.sunDir, sunDir);
 
     renderTerrain(gl, terrainMesh, terLoc.tileOffset, state.x, state.z);
+
+    // 3. Drzewostan 3D (sosny zwyczajne i brzozy brodawkowate, WebGL2 Instancing)
+    gl.useProgram(treesProg);
+    gl.uniformMatrix4fv(treesLoc.viewProj, false, matVP);
+    gl.uniform1f(treesLoc.time, t);
+    gl.uniform3fv(treesLoc.camPos, eye);
+    gl.uniform3fv(treesLoc.sunDir, sunDir);
+    renderTrees(gl, forestTrees, treesLoc, state.x, state.z, camForward);
 
     window.__FOREST_DEBUG__.frames++;
     window.__FOREST_DEBUG__.pos = [

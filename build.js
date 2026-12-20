@@ -7,7 +7,9 @@ const shaderFiles = [
   'sky.vert',
   'sky.frag',
   'terrain.vert',
-  'terrain.frag'
+  'terrain.frag',
+  'trees.vert',
+  'trees.frag'
 ];
 
 const jsFiles = [
@@ -16,6 +18,7 @@ const jsFiles = [
   'src/core/noise.js',
   'src/core/gl.js',
   'src/world/terrain.js',
+  'src/world/trees.js',
   'src/main.js'
 ];
 
