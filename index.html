@@ -1,334 +1,587 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Świt w Borze — Polski Las (Demoscene Edition)</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101d1c'/%3E%3Ccircle cx='16' cy='15' r='7' fill='%23f2a65a'/%3E%3Cpath d='M4 26 L10 14 L15 24 L20 12 L28 26 Z' fill='%230d261c'/%3E%3C/svg%3E">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Świt w Borze — Polski Las (Demoscene 3D)</title>
   <style>
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html,
-body {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: #0b1116;
-  color: #e9e4d8;
-  font-family: system-ui, -apple-system, sans-serif;
-}
-
-#scene {
-  display: block;
-  width: 100vw;
-  height: 100vh;
-  cursor: default;
-}
-
-.fallback-error {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2rem;
-  text-align: center;
-  background: #0b1116;
-  color: #f0dfd1;
-  line-height: 1.5;
-}
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0a0d0a; font-family: system-ui, sans-serif; }
+    canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+    #tab-menu {
+      display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(14, 20, 15, 0.86); color: #e7efe4; padding: 22px 28px; border-radius: 10px;
+      border: 1px solid rgba(190, 215, 175, 0.25); backdrop-filter: blur(8px); min-width: 300px; z-index: 10;
+    }
+    #tab-menu h2 { margin: 0 0 10px 0; font-size: 16px; letter-spacing: 0.04em; color: #f3c98b; }
+    #tab-menu p { margin: 6px 0; font-size: 13px; line-height: 1.5; color: #c9d6c5; }
   </style>
 </head>
 <body>
-  <canvas id="scene"></canvas>
+  <canvas id="glcanvas"></canvas>
+  <div id="tab-menu">
+    <h2>Świt w Borze — Etap 1A (3D)</h2>
+    <p><b>Kliknij w ekran</b>: rozglądanie myszką</p>
+    <p><b>WASD + Shift</b>: spacer / trucht po pagórkach</p>
+    <p><b>Strzałki</b>: rozglądanie z klawiatury</p>
+    <p><b>Tab</b>: zamknij / otwórz to okno (Zero HUD)</p>
+    <p style="opacity:0.65;margin-top:10px;">Ziarno: LODZ-SIERPIEN-01 (200×200 m)</p>
+  </div>
   <script>
-(function() {
-  "use strict";
-  window.__SHADERS__ = {"shaders/fullscreen.vert":"#version 300 es\nprecision highp float;\n\nout vec2 vUv;\n\n// Attribute-less full-screen triangle (covers clip space [-1, 1] with 3 vertices).\nvoid main() {\n  vec2 pos = vec2(\n    float((gl_VertexID << 1) & 2),\n    float(gl_VertexID & 2)\n  );\n  vUv = pos;\n  gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);\n}\n","shaders/sky.frag":"#version 300 es\nprecision highp float;\n\nin vec2 vUv;\nout vec4 fragColor;\n\nuniform vec2 uResolution;\nuniform float uTime;\n\n// --- Fast deterministic hashes & value noise (100% procedural) ---\nfloat hash12(vec2 p) {\n  vec3 p3 = fract(vec3(p.xyx) * 0.1031);\n  p3 += dot(p3, p3.yzx + 33.33);\n  return fract((p3.x + p3.y) * p3.z);\n}\n\nfloat vnoise(vec2 p) {\n  vec2 i = floor(p);\n  vec2 f = fract(p);\n  vec2 u = f * f * (3.0 - 2.0 * f);\n\n  float a = hash12(i);\n  float b = hash12(i + vec2(1.0, 0.0));\n  float c = hash12(i + vec2(0.0, 1.0));\n  float d = hash12(i + vec2(1.0, 1.0));\n\n  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);\n}\n\nfloat vnoise1(float x) {\n  float i = floor(x);\n  float f = fract(x);\n  float u = f * f * (3.0 - 2.0 * f);\n  return mix(hash12(vec2(i, 1.7)), hash12(vec2(i + 1.0, 1.7)), u);\n}\n\nfloat fbm(vec2 p) {\n  float value = 0.0;\n  float amp = 0.5;\n  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n  for (int i = 0; i < 5; i++) {\n    value += amp * vnoise(p);\n    p = rot * p * 2.04 + vec2(17.1, 31.7);\n    amp *= 0.5;\n  }\n  return value;\n}\n\nfloat fbm3(vec2 p) {\n  float value = 0.0;\n  float amp = 0.5;\n  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n  for (int i = 0; i < 3; i++) {\n    value += amp * vnoise(p);\n    p = rot * p * 2.07 + vec2(9.2, 13.4);\n    amp *= 0.5;\n  }\n  return value;\n}\n\n// ACES Filmic tone mapping approximation.\nvec3 acesToneMap(vec3 x) {\n  const float a = 2.51;\n  const float b = 0.03;\n  const float c = 2.43;\n  const float d = 0.59;\n  const float e = 0.14;\n  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);\n}\n\n// Organic, non-repeating canopy silhouette combining rolling hills and irregular pine crowns.\nfloat forestRidge(float x, float seed, float hillAmp, float treeAmp) {\n  // Broad gentle hills of ziemia łódzka\n  float hills =\n    vnoise1(x * 0.95 + seed) * 0.55 +\n    vnoise1(x * 2.13 + seed * 1.7 + 4.2) * 0.30 +\n    vnoise1(x * 4.41 + seed * 2.3 + 9.1) * 0.15;\n\n  // Organic, irregular pine canopy clusters (finer distant spruce/pine grain)\n  float wx = x + (vnoise1(x * 7.1 + seed * 3.1) - 0.5) * 0.24;\n  float cluster = smoothstep(0.22, 0.88, vnoise1(wx * 4.5 + seed * 2.7 + 12.3));\n  float canopyA = vnoise1(wx * 26.0 + seed * 5.1);\n  float canopyB = vnoise1(wx * 57.0 + seed * 8.3 + 3.4);\n  float canopyC = vnoise1(wx * 118.0 + seed * 11.9 + 7.2);\n\n  // Subtle occasional taller pine crown rising naturally from the canopy\n  float spireMask = smoothstep(0.76, 0.98, vnoise1(wx * 11.3 + seed * 4.7));\n  float spire = pow(max(0.0, canopyA), 1.6) * spireMask * 0.32;\n\n  float foliage = (canopyA * 0.48 + canopyB * 0.32 + canopyC * 0.20);\n  foliage = pow(max(0.0, foliage), 1.15) * (0.48 + 0.52 * cluster) + spire;\n\n  return (hills - 0.45) * hillAmp + foliage * treeAmp;\n}\n\nvoid main() {\n  vec2 res = max(uResolution, vec2(1.0));\n  vec2 p = (gl_FragCoord.xy - 0.5 * res) / res.y;\n\n  // Camera looking slightly upward across the misty horizon toward the August sunrise.\n  vec3 rd = normalize(vec3(p.x * 1.15, p.y + 0.11, 1.35));\n\n  // Gentle low sunrise (subtle living drift).\n  float sunElev = 0.088 + 0.008 * sin(uTime * 0.12);\n  float sunAzim = 0.14 + 0.018 * cos(uTime * 0.08);\n  vec3 sunDir = normalize(vec3(sunAzim, sunElev, 1.0));\n\n  float sunDot = max(dot(rd, sunDir), 0.0);\n  float skyH = clamp(rd.y * 1.45, 0.0, 1.0);\n\n  vec2 rdXZ = normalize(rd.xz + vec2(1e-5, 0.0));\n  vec2 sunXZ = normalize(sunDir.xz);\n  float azimScatter = pow(max(dot(rdXZ, sunXZ), 0.0), 3.2);\n\n  // --- Rich August morning sky (calibrated for ACES linear->sRGB without washing out) ---\n  vec3 zenithCol = vec3(0.022, 0.068, 0.215);     // Crisp deep morning blue overhead\n  vec3 upperMidCol = vec3(0.075, 0.185, 0.395);   // Clear cerulean\n  vec3 lowerMidCol = vec3(0.285, 0.295, 0.375);   // Soft cool twilight-blue transition\n  vec3 horizonCool = vec3(0.62, 0.41, 0.32);      // Muted rosy-amber horizon away from sun\n  vec3 horizonWarm = vec3(1.12, 0.46, 0.15);      // Glowing August sunrise amber\n\n  vec3 col = mix(horizonCool, lowerMidCol, smoothstep(0.0, 0.20, skyH));\n  col = mix(col, upperMidCol, smoothstep(0.14, 0.52, skyH));\n  col = mix(col, zenithCol, smoothstep(0.40, 1.0, skyH));\n\n  // Directional warm horizon glow near sunrise azimuth.\n  float lowBand = exp(-max(rd.y, 0.0) * 8.2);\n  col += horizonWarm * azimScatter * lowBand * 0.85;\n\n  // Delicate rose-gold dawn belt just above the mist.\n  float roseBelt = exp(-pow((rd.y - 0.095) * 9.5, 2.0));\n  col += vec3(0.38, 0.12, 0.09) * roseBelt * (0.28 + 0.72 * azimScatter);\n\n  // Mie scattering halo + crisp, realistically scaled rising sun disk.\n  float mieWide = pow(sunDot, 12.0) * 0.34;\n  float mieMid = pow(sunDot, 72.0) * 0.78;\n  float mieTight = pow(sunDot, 320.0) * 1.45;\n  float sunDisk = smoothstep(0.99935, 0.99982, sunDot) * 5.0;\n  col += vec3(1.05, 0.52, 0.18) * mieWide;\n  col += vec3(1.25, 0.76, 0.34) * mieMid;\n  col += vec3(1.45, 1.06, 0.62) * mieTight;\n  col += vec3(2.2, 1.65, 1.05) * sunDisk;\n\n  // --- Layered procedural morning clouds with golden sunlit undersides ---\n  if (rd.y > 0.008) {\n    float invY = 1.0 / (rd.y + 0.105);\n    vec2 cloudUv = rd.xz * invY;\n\n    float fadeHorizon = smoothstep(0.008, 0.11, rd.y) * smoothstep(1.15, 0.28, rd.y);\n    float sunProx = pow(sunDot, 3.0);\n\n    // High fine cirrus streaks drifting gently across the blue sky.\n    vec2 cirrusUv = cloudUv * vec2(0.75, 2.65) + vec2(uTime * 0.007, -uTime * 0.003);\n    float cirrusRaw = fbm(cirrusUv * 1.6 + vec2(0.0, fbm3(cirrusUv * 0.8) * 0.9));\n    float cirrusMask = smoothstep(0.50, 0.84, cirrusRaw);\n    vec3 cirrusCol = mix(vec3(0.46, 0.44, 0.52), vec3(1.32, 0.72, 0.36), 0.30 + 0.70 * sunProx);\n    col = mix(col, cirrusCol, cirrusMask * fadeHorizon * 0.52);\n\n    // Lower soft dawn stratus/cumulus banks with directional rim lighting.\n    vec2 stratusUv = cloudUv * vec2(0.58, 1.15) + vec2(uTime * 0.011, 4.7);\n    float sBase = fbm(stratusUv * 1.35);\n    float sLit = fbm(stratusUv * 1.35 + normalize(sunDir.xz) * 0.12);\n    float sMask = smoothstep(0.47, 0.78, sBase);\n    float sRim = clamp((sBase - sLit) * 3.4 + 0.45, 0.0, 1.0);\n\n    vec3 cShadow = vec3(0.11, 0.15, 0.28);\n    vec3 cMid = vec3(0.42, 0.30, 0.36);\n    vec3 cGold = mix(vec3(1.05, 0.58, 0.28), vec3(1.65, 0.98, 0.46), sunProx);\n    vec3 stratusCol = mix(cShadow, cMid, smoothstep(0.15, 0.60, sRim));\n    stratusCol = mix(stratusCol, cGold, smoothstep(0.52, 0.96, sRim) * (0.45 + 0.55 * sunProx));\n\n    col = mix(col, stratusCol, sMask * fadeHorizon * 0.74);\n  }\n\n  // --- Soft crepuscular sunbeams above the canopy ---\n  vec2 sunScreen = vec2(sunDir.x / (sunDir.z / 1.35) / 1.15, sunDir.y / (sunDir.z / 1.35) - 0.11);\n  vec2 toSun = p - sunScreen;\n  float rayAng = atan(toSun.y, toSun.x);\n  float rayNoise = fbm3(vec2(rayAng * 6.0 + 2.3, uTime * 0.02));\n  float rayBand = smoothstep(0.38, 0.85, rayNoise) * exp(-length(toSun) * 2.1) * smoothstep(-0.04, 0.18, rd.y);\n  col += vec3(1.05, 0.58, 0.24) * rayBand * 0.24;\n\n  // --- Organic rolling hills & layered Polish forest silhouette (3 depth planes) ---\n  float xW = rd.x * 1.45;\n\n  // Far ridge (fading softly into morning haze, world-Y elevation gradient)\n  float ridgeFar = 0.016 + forestRidge(xW, 2.3, 0.052, 0.022);\n  float maskFar = smoothstep(ridgeFar + 0.0022, ridgeFar - 0.0022, rd.y);\n  float farGrad = smoothstep(0.03, -0.09, rd.y);\n  vec3 farCol = mix(vec3(0.24, 0.27, 0.34), vec3(0.58, 0.38, 0.28), azimScatter * 0.72);\n  farCol = mix(farCol, vec3(0.40, 0.34, 0.32), farGrad * 0.45);\n  col = mix(col, farCol, maskFar * 0.72);\n\n  // Horizontal golden-blue dew mist veil between far & mid forest layers\n  float veil1 = exp(-pow((rd.y + 0.016) * 24.0, 2.0)) * (0.76 + 0.24 * fbm3(vec2(xW * 2.2 + uTime * 0.03, 1.5)));\n  vec3 veil1Col = mix(vec3(0.36, 0.40, 0.46), vec3(0.92, 0.55, 0.30), azimScatter * 0.72);\n  col = mix(col, veil1Col, veil1 * 0.32);\n\n  // Mid ridge (soft dark blue-pine forest with smooth atmospheric height gradient)\n  float ridgeMid = -0.026 + forestRidge(xW * 1.25 + 6.1, 11.4, 0.048, 0.034);\n  float maskMid = smoothstep(ridgeMid + 0.0018, ridgeMid - 0.0018, rd.y);\n  float midGrad = smoothstep(-0.01, -0.15, rd.y);\n  vec3 midTop = mix(vec3(0.068, 0.105, 0.125), vec3(0.22, 0.15, 0.12), azimScatter * 0.62);\n  vec3 midBot = vec3(0.034, 0.058, 0.064);\n  vec3 midCol = mix(midTop, midBot, midGrad);\n  col = mix(col, midCol, maskMid * 0.94);\n\n  // Ground-hugging August dew mist drifting lazily across the valley\n  float veil2 = exp(-pow((rd.y + 0.082) * 15.0, 2.0)) * (0.62 + 0.38 * fbm3(vec2(xW * 3.1 + uTime * 0.035, rd.y * 5.0 + 7.2)));\n  vec3 veil2Col = mix(vec3(0.20, 0.26, 0.29), vec3(0.66, 0.44, 0.28), azimScatter * 0.58);\n  col = mix(col, veil2Col, veil2 * 0.44);\n\n  // Near forest edge (deep evergreen silhouette grounding the frame)\n  float ridgeNear = -0.095 + forestRidge(xW * 1.55 + 19.3, 27.9, 0.042, 0.044);\n  float maskNear = smoothstep(ridgeNear + 0.0016, ridgeNear - 0.0016, rd.y);\n  float nearGrad = smoothstep(-0.07, -0.26, rd.y);\n  vec3 nearCol = mix(vec3(0.022, 0.046, 0.038), vec3(0.010, 0.022, 0.019), nearGrad);\n  // Subtle directional sunlight bleed across upper treetops ONLY right beneath the sun\n  nearCol += vec3(0.32, 0.17, 0.08) * pow(max(sunDot, 0.0), 10.0) * smoothstep(-0.14, -0.05, rd.y);\n  col = mix(col, nearCol, maskNear * 0.98);\n\n  // Subtle low foreground mist softness near bottom border\n  float lowMist = smoothstep(-0.12, -0.32, rd.y) * (0.55 + 0.45 * fbm3(vec2(xW * 4.0 - uTime * 0.028, 3.3)));\n  vec3 lowMistCol = mix(vec3(0.08, 0.12, 0.13), vec3(0.28, 0.20, 0.16), azimScatter * 0.55);\n  col = mix(col, lowMistCol, lowMist * 0.45);\n\n  // --- Delicate sunlit morning pollen / dew motes ---\n  float motes = 0.0;\n  for (int i = 0; i < 2; i++) {\n    float fi = float(i);\n    vec2 grid = p * (11.0 + fi * 7.0);\n    grid += vec2(uTime * (0.038 + fi * 0.014), -uTime * (0.014 + fi * 0.008) + sin(uTime * 0.35 + fi * 2.1) * 0.22);\n    vec2 id = floor(grid);\n    vec2 f = fract(grid) - 0.5;\n    vec2 jitter = (vec2(hash12(id + fi * 7.3), hash12(id * 1.7 + fi * 11.1)) - 0.5) * 0.65;\n    float d = length(f - jitter);\n    float sparkle = smoothstep(0.055, 0.0, d) * step(0.90, hash12(id + 4.2 + fi * 3.0));\n    float twinkle = 0.35 + 0.65 * (0.5 + 0.5 * sin(uTime * (1.1 + hash12(id) * 1.6) + hash12(id + 1.1) * 6.2831));\n    motes += sparkle * twinkle * (0.2 + 0.8 * pow(sunDot, 2.0));\n  }\n  col += vec3(1.15, 0.82, 0.42) * motes * smoothstep(0.18, -0.18, rd.y) * 0.42;\n\n  // Filmic ACES tone mapping & sRGB gamma encoding\n  col = acesToneMap(col * 1.12);\n  col = pow(max(col, 0.0), vec3(1.0 / 2.2));\n\n  // Very gentle atmospheric vignette (keeps focus centered, zero HUD)\n  vec2 q = vUv - 0.5;\n  col *= 1.0 - 0.24 * dot(q * vec2(1.02, 0.96), q * vec2(1.02, 0.96));\n\n  // 8-bit anti-banding dither\n  float dither = (hash12(gl_FragCoord.xy + fract(uTime) * 37.0) - 0.5) / 255.0;\n  col = clamp(col + dither, 0.0, 1.0);\n\n  fragColor = vec4(col, 1.0);\n}\n"};
-  const __modules = {
-  "core/gl.js": function(__exports, __require) {
-/**
- * WebGL2 core utilities with detailed shader error line reporting.
- */
+(function(){
+"use strict";
+window.__SHADERS__ = {"bake_floor.vert":"#version 300 es\nout vec2 vUv;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vUv = p;\n  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n","bake_floor.frag":"#version 300 es\nprecision highp float;\nin vec2 vUv;\nout vec4 fragColor;\n\nfloat ihash(ivec2 p, int per) {\n  ivec2 w = ivec2(p.x & (per - 1), p.y & (per - 1));\n  int n = w.x * 374761393 + w.y * 668265263;\n  n = (n ^ (n >> 13)) * 1274126177;\n  return float((n ^ (n >> 16)) & 65535) / 65535.0;\n}\n\nfloat pnoise(vec2 uv, int per) {\n  vec2 g = uv * float(per);\n  ivec2 i = ivec2(floor(g));\n  vec2 f = fract(g);\n  vec2 u = f * f * (3.0 - 2.0 * f);\n  float a = ihash(i, per);\n  float b = ihash(i + ivec2(1, 0), per);\n  float c = ihash(i + ivec2(0, 1), per);\n  float d = ihash(i + ivec2(1, 1), per);\n  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);\n}\n\nvoid main() {\n  // R: Poduszki mchu (rokietnik / bielistka)\n  float mossCushion = pnoise(vUv, 16) * 0.55 + pnoise(vUv, 32) * 0.30 + pnoise(vUv, 64) * 0.15;\n  mossCushion = smoothstep(0.25, 0.85, mossCushion);\n\n  // G: Krzyżujące się sosnowe igliwie\n  float n1 = pnoise(vec2(vUv.x * 4.0 + vUv.y, vUv.y - vUv.x * 0.5), 64);\n  float n2 = pnoise(vec2(vUv.x - vUv.y * 3.0, vUv.y * 3.0 + vUv.x), 64);\n  float needles = clamp((n1 + n2) * 0.55, 0.0, 1.0);\n\n  // B: Ziarna piaszczysto-gliniastej moreny i drobny żwirek\n  float sandGrain = pnoise(vUv, 128) * 0.65 + pnoise(vUv, 64) * 0.35;\n\n  // A: Złożona mapa mikro-wysokości do cieniowania bump 3D\n  float microH = mossCushion * 0.50 + needles * 0.30 + sandGrain * 0.20;\n  fragColor = vec4(mossCushion, needles, sandGrain, microH);\n}\n","sky.vert":"#version 300 es\nout vec2 vNdc;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vNdc = p * 2.0 - 1.0;\n  gl_Position = vec4(vNdc, 1.0, 1.0);\n}\n","sky.frag":"#version 300 es\nprecision highp float;\nin vec2 vNdc;\nout vec4 fragColor;\n\nuniform vec3 uCamForward;\nuniform vec3 uCamRight;\nuniform vec3 uCamUp;\nuniform vec2 uTanFovAspect;\nuniform vec3 uSunDir;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nvoid main() {\n  vec3 ray = normalize(\n    uCamForward +\n    vNdc.x * uTanFovAspect.x * uCamRight +\n    vNdc.y * uTanFovAspect.y * uCamUp\n  );\n\n  float up = clamp(ray.y, -0.15, 1.0);\n  float sunDot = max(dot(ray, uSunDir), 0.0);\n\n  // Sierpniowy poranek ~07:15: chłodny błękit w zenicie, złoto-morelowa mgiełka nad horyzontem\n  vec3 zenithCol = vec3(0.16, 0.34, 0.68);\n  vec3 horizonCol = vec3(0.76, 0.72, 0.64);\n  vec3 warmGlow = vec3(1.15, 0.72, 0.36);\n\n  float hFactor = pow(1.0 - max(up, 0.0), 3.4);\n  vec3 sky = mix(zenithCol, horizonCol, hFactor);\n  sky += warmGlow * pow(sunDot, 5.0) * (0.45 + 0.55 * hFactor);\n  sky += vec3(1.6, 1.15, 0.65) * pow(sunDot, 48.0) * 0.9;\n\n  // Tarcza niskiego porannego słońca\n  float sunDisc = smoothstep(0.99935, 0.99975, dot(ray, uSunDir));\n  sky += vec3(5.5, 4.2, 2.4) * sunDisc;\n\n  // Dolna półsfera w kolorze przyziemnej mgły\n  vec3 mistBase = mix(vec3(0.55, 0.60, 0.62), vec3(0.95, 0.76, 0.52), pow(sunDot, 4.0));\n  if (ray.y < 0.0) {\n    sky = mix(sky, mistBase, clamp(-ray.y * 6.0, 0.0, 1.0));\n  }\n\n  vec3 mapped = pow(acesFilm(sky), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","terrain.vert":"#version 300 es\nlayout(location = 0) in vec3 aPos;\nlayout(location = 1) in vec3 aNormal;\nlayout(location = 2) in vec2 aBiome;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\n\nout vec3 vWorldPos;\nout vec3 vNormal;\nout vec2 vBiome;\n\nvoid main() {\n  vec3 wp = vec3(aPos.x + uTileOffset.x, aPos.y, aPos.z + uTileOffset.y);\n  vWorldPos = wp;\n  vNormal = aNormal;\n  vBiome = aBiome;\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","terrain.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vNormal;\nin vec2 vBiome;\nout vec4 fragColor;\n\nuniform sampler2D uFloorTex;\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash21(vec2 p) {\n  p = fract(p * vec2(123.34, 456.21));\n  p += dot(p, p + 45.32);\n  return fract(p.x * p.y);\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  // Dwie skale próbkowania proceduralnej tekstury runa (eliminuje powtarzalność)\n  vec4 detailNear = texture(uFloorTex, vWorldPos.xz * 0.42);\n  vec4 detailMacro = texture(uFloorTex, vWorldPos.xz * 0.085 + vec2(0.37, 0.71));\n\n  float mossPat = mix(detailNear.r, detailMacro.r, 0.35);\n  float needlePat = detailNear.g;\n  float sandPat = detailNear.b;\n\n  vec3 N = normalize(vNormal);\n  float slope = 1.0 - clamp(N.y, 0.0, 1.0);\n  float moisture = vBiome.x;\n  float clearing = vBiome.y;\n\n  // Wagi biomów Ziemi Łódzkiej: mech w nieckach, igliwie na stokach, gliniasty piasek na skarpach\n  float sandWeight = smoothstep(0.14, 0.34, slope + (detailMacro.b - 0.5) * 0.12);\n  float mossWeight = clamp(moisture * 1.15 + (mossPat - 0.45) * 0.55 - sandWeight * 1.3, 0.0, 1.0);\n  mossWeight = mix(mossWeight, mossWeight * 1.25, clearing * 0.4);\n\n  // Kolory organiczne (przestrzeń liniowa HDR)\n  vec3 colPineLitter = mix(vec3(0.085, 0.052, 0.028), vec3(0.155, 0.098, 0.050), needlePat);\n  vec3 colMoss = mix(vec3(0.038, 0.095, 0.026), vec3(0.115, 0.215, 0.052), mossPat);\n  vec3 colMeadowMoss = vec3(0.145, 0.240, 0.065);\n  colMoss = mix(colMoss, colMeadowMoss, clearing * 0.55);\n  vec3 colSandyClay = mix(vec3(0.24, 0.17, 0.10), vec3(0.38, 0.29, 0.18), sandPat);\n\n  vec3 albedo = mix(colPineLitter, colMoss, mossWeight);\n  albedo = mix(albedo, colSandyClay, sandWeight);\n\n  // Mikro-relief 3D podłoża zanikający płynnie z odległością (zero migotania w oddali)\n  float bumpFade = exp(-dist * 0.045);\n  float eps = 0.03;\n  float hC = detailNear.a;\n  float hX = texture(uFloorTex, (vWorldPos.xz + vec2(eps, 0.0)) * 0.42).a;\n  float hZ = texture(uFloorTex, (vWorldPos.xz + vec2(0.0, eps)) * 0.42).a;\n  vec3 bump = vec3((hC - hX) * 1.8, 0.0, (hC - hZ) * 1.8) * bumpFade;\n  N = normalize(N + bump);\n\n  // Oświetlenie: niskie złote słońce + chłodne światło nieba + ciepłe odbicie od runa\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  // Miękkie samo-cieniowanie makro-pagórków o świcie\n  float horizonShadow = smoothstep(-0.04, 0.16, dot(normalize(vNormal), uSunDir));\n  vec3 sunRadiance = vec3(2.55, 1.72, 0.92) * horizonShadow;\n\n  vec3 skyAmbient = mix(vec3(0.055, 0.065, 0.055), vec3(0.11, 0.16, 0.24), N.y * 0.5 + 0.5);\n  float ao = mix(0.68, 1.0, detailNear.a) * mix(0.82, 1.0, clamp((vWorldPos.y + 4.0) * 0.12, 0.0, 1.0));\n\n  vec3 color = albedo * (sunRadiance * NdotL + skyAmbient * ao);\n\n  // Poranna rosa skrząca się na mchu i polankach pod słońce\n  vec3 H = normalize(uSunDir + V);\n  float wetSpec = pow(max(dot(N, H), 0.0), 42.0) * (0.18 + 0.45 * mossWeight) * horizonShadow;\n  vec2 dewCell = floor(vWorldPos.xz * 26.0);\n  float dewSparkle = step(0.965, hash21(dewCell)) * pow(max(dot(N, H), 0.0), 140.0) * mossWeight * exp(-dist * 0.09);\n  color += vec3(1.8, 1.55, 1.15) * (wetSpec * 0.25 + dewSparkle * 2.4 * horizonShadow);\n\n  // Wolumetryczna mgła radiacyjna — wyraźnie gęstsza w wilgotnych nieckach i parowach!\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.2, -1.5) * 0.34);\n  float fogAmount = 1.0 - exp(-dist * (0.0052 + 0.0085 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n"};
 
-function initGL(canvas, options = {}) {
-  const gl = canvas.getContext('webgl2', {
-    antialias: false,
-    alpha: false,
-    depth: true,
-    stencil: false,
-    powerPreference: 'high-performance',
-    preserveDrawingBuffer: false,
-    ...options,
-  });
+// --- src/config.js ---
+const CONFIG = {
+  SEED_STRING: 'LODZ-SIERPIEN-01',
+  WORLD_SIZE: 200.0,
+  GRID_RES: 200,
+  EYE_HEIGHT: 1.68,
+  FOV_DEG: 65.0,
+  NEAR: 0.08,
+  FAR: 340.0,
+  WALK_SPEED: 3.3,
+  SUN_AZIMUTH_DEG: 78.0,
+  SUN_ELEVATION_DEG: 14.5
+};
 
-  if (!gl) {
-    console.error('[GL] WebGL2 is not supported in this browser or context.');
-    return null;
-  }
-
-  return gl;
+// --- src/core/math3d.js ---
+function vec3Normalize(x, y, z) {
+  const len = Math.hypot(x, y, z) || 1.0;
+  return [x / len, y / len, z / len];
 }
-
-/**
- * Formats shader source with line numbers and highlights error lines parsed from the compiler log.
- */
-function formatShaderError(name, typeLabel, source, log) {
-  const lines = source.replace(/\r\n/g, '\n').split('\n');
-  const errorLines = new Set();
-
-  // Matches standard ANGLE/WebGL2/GLSL error formats such as:
-  // "ERROR: 0:42: 'foo' : undeclared identifier"
-  const lineRegex = /ERROR:\s*\d+:(\d+):/gi;
-  let match;
-  while ((match = lineRegex.exec(log)) !== null) {
-    errorLines.add(parseInt(match[1], 10));
-  }
-
-  const parts = [
-    `[GL] ${typeLabel} shader compilation failed: ${name}`,
-    `Compiler log:\n${log.trim()}`,
-    '--- Source with line numbers ---',
+function vec3Cross(ax, ay, az, bx, by, bz) {
+  return [
+    ay * bz - az * by,
+    az * bx - ax * bz,
+    ax * by - ay * bx
   ];
+}
+function mat4Perspective(out, fovyRad, aspect, near, far) {
+  const f = 1.0 / Math.tan(fovyRad * 0.5);
+  const nf = 1.0 / (near - far);
+  out.fill(0);
+  out[0] = f / aspect;
+  out[5] = f;
+  out[10] = (far + near) * nf;
+  out[11] = -1.0;
+  out[14] = (2.0 * far * near) * nf;
+  return out;
+}
+function mat4LookAt(out, eye, target, up) {
+  const zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+  const z = vec3Normalize(zx, zy, zz);
+  const xRaw = vec3Cross(up[0], up[1], up[2], z[0], z[1], z[2]);
+  const x = vec3Normalize(xRaw[0], xRaw[1], xRaw[2]);
+  const y = vec3Cross(z[0], z[1], z[2], x[0], x[1], x[2]);
 
-  const width = String(lines.length).length;
-  for (let i = 0; i < lines.length; i++) {
-    const lineNo = i + 1;
-    const isErr = errorLines.has(lineNo);
-    const marker = isErr ? '>>>' : '   ';
-    const num = String(lineNo).padStart(width, ' ');
-    parts.push(`${marker} ${num} | ${lines[i]}`);
+  out[0] = x[0]; out[1] = y[0]; out[2] = z[0]; out[3] = 0;
+  out[4] = x[1]; out[5] = y[1]; out[6] = z[1]; out[7] = 0;
+  out[8] = x[2]; out[9] = y[2]; out[10] = z[2]; out[11] = 0;
+  out[12] = -(x[0] * eye[0] + x[1] * eye[1] + x[2] * eye[2]);
+  out[13] = -(y[0] * eye[0] + y[1] * eye[1] + y[2] * eye[2]);
+  out[14] = -(z[0] * eye[0] + z[1] * eye[1] + z[2] * eye[2]);
+  out[15] = 1;
+  return out;
+}
+function mat4Multiply(out, a, b) {
+  for (let j = 0; j < 4; j++) {
+    const bj0 = b[j * 4], bj1 = b[j * 4 + 1], bj2 = b[j * 4 + 2], bj3 = b[j * 4 + 3];
+    for (let i = 0; i < 4; i++) {
+      out[j * 4 + i] =
+        a[i] * bj0 +
+        a[4 + i] * bj1 +
+        a[8 + i] * bj2 +
+        a[12 + i] * bj3;
+    }
   }
-
-  return {
-    message: parts.join('\n'),
-    errorLines: Array.from(errorLines).sort((a, b) => a - b),
-  };
+  return out;
 }
 
-function compileShader(gl, type, source, name = 'unnamed') {
-  const shader = gl.createShader(type);
-  const typeLabel = type === gl.VERTEX_SHADER ? 'VERTEX' : 'FRAGMENT';
-
-  if (!shader) {
-    console.error(`[GL] Failed to allocate ${typeLabel} shader object for "${name}".`);
-    return null;
+// --- src/core/noise.js ---
+let perm = new Uint8Array(512);
+function initNoise(seedStr) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
   }
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  let s = h || 1;
+  for (let i = 255; i > 0; i--) {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    const r = ((t ^ (t >>> 14)) >>> 0) % (i + 1);
+    const tmp = p[i]; p[i] = p[r]; p[r] = tmp;
+  }
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+}
 
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
+function fade(t) {
+  return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
 
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(shader) || 'Unknown compilation error';
-    const formatted = formatShaderError(name, typeLabel, source, log);
-    console.error(formatted.message);
-    if (formatted.errorLines.length > 0) {
-      const lines = source.replace(/\r\n/g, '\n').split('\n');
-      for (const ln of formatted.errorLines) {
-        const text = lines[ln - 1] ?? '<EOF>';
-        console.error(`[GL] ${name}:${ln} -> ${text.trim()}`);
+// Sciśle okresowy szum 2D na torze [0..period)
+function periodicNoise2D(ux, uz, period, salt) {
+  const gx = ((ux % 1.0) + 1.0) % 1.0 * period;
+  const gz = ((uz % 1.0) + 1.0) % 1.0 * period;
+  const x0 = Math.floor(gx);
+  const z0 = Math.floor(gz);
+  const fx = gx - x0;
+  const fz = gz - z0;
+  const ix0 = ((x0 % period) + period) % period;
+  const iz0 = ((z0 % period) + period) % period;
+  const ix1 = (ix0 + 1) % period;
+  const iz1 = (iz0 + 1) % period;
+
+  const h00 = perm[(perm[(ix0 + salt) & 255] + iz0) & 255] / 255.0;
+  const h10 = perm[(perm[(ix1 + salt) & 255] + iz0) & 255] / 255.0;
+  const h01 = perm[(perm[(ix0 + salt) & 255] + iz1) & 255] / 255.0;
+  const h11 = perm[(perm[(ix1 + salt) & 255] + iz1) & 255] / 255.0;
+
+  const u = fade(fx);
+  const v = fade(fz);
+  const nx0 = h00 + u * (h10 - h00);
+  const nx1 = h01 + u * (h11 - h01);
+  return (nx0 + v * (nx1 - nx0)) * 2.0 - 1.0;
+}
+
+// Pagórkowaty krajobraz polodowcowy Ziemi Łódzkiej (200x200m bez szwów)
+function getTerrainHeight(x, z) {
+  const W = CONFIG.WORLD_SIZE;
+  const ux = x / W;
+  const uz = z / W;
+
+  // Łagodne wały morenowe
+  const hills =
+    periodicNoise2D(ux, uz, 3, 11) * 4.6 +
+    periodicNoise2D(ux, uz, 6, 37) * 2.1 +
+    periodicNoise2D(ux, uz, 12, 73) * 0.85;
+
+  // Piaszczysto-gliniasty parów (erozyjne wcięcie)
+  const gullyRaw = Math.abs(periodicNoise2D(ux, uz, 4, 109));
+  const gully = -Math.pow(Math.max(0.0, 1.0 - gullyRaw * 3.2), 2.2) * 2.6;
+
+  // Drobne kępy mchu i mikro-nierówności pod butami
+  const micro =
+    periodicNoise2D(ux, uz, 28, 151) * 0.24 +
+    periodicNoise2D(ux, uz, 64, 197) * 0.08;
+
+  return hills + gully + micro;
+}
+function getTerrainNormal(x, z) {
+  const e = 0.35;
+  const hL = getTerrainHeight(x - e, z);
+  const hR = getTerrainHeight(x + e, z);
+  const hD = getTerrainHeight(x, z - e);
+  const hU = getTerrainHeight(x, z + e);
+  return vec3Normalize(hL - hR, 2.0 * e, hD - hU);
+}
+function getTerrainBiome(x, z, height, normalY) {
+  const W = CONFIG.WORLD_SIZE;
+  const ux = x / W;
+  const uz = z / W;
+  const wetNoise = periodicNoise2D(ux, uz, 5, 211) * 0.5 + 0.5;
+  // Wilgotność wyższa w nieckach i cieniach
+  const moisture = Math.min(1.0, Math.max(0.0, (-height * 0.14 + 0.45) * 0.65 + wetNoise * 0.35));
+  // Śródleśne polanki
+  const clearRaw = periodicNoise2D(ux, uz, 4, 241) * 0.5 + 0.5;
+  const clearing = Math.min(1.0, Math.max(0.0, (clearRaw - 0.58) * 3.0)) * Math.min(1.0, normalY * 1.1);
+  return [moisture, clearing];
+}
+
+// Znajduje malownicze wzgórze z widokiem na zamgloną nieckę o świcie
+function findScenicSpawn() {
+  let bestX = 40.0, bestZ = 40.0, bestScore = -999;
+  for (let gx = 10; gx < 190; gx += 10) {
+    for (let gz = 10; gz < 190; gz += 10) {
+      const hHere = getTerrainHeight(gx, gz);
+      const hAhead = getTerrainHeight(gx + 28, gz + 6);
+      const score = (hHere - hAhead) + (hHere > 1.0 && hHere < 4.5 ? 2.0 : 0.0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = gx;
+        bestZ = gz;
       }
     }
-    gl.deleteShader(shader);
-    return null;
   }
-
-  return shader;
+  return [bestX, bestZ];
 }
 
-function createProgram(gl, vertSrc, fragSrc, name = 'program') {
-  const vert = compileShader(gl, gl.VERTEX_SHADER, vertSrc, `${name}.vert`);
-  if (!vert) return null;
-
-  const frag = compileShader(gl, gl.FRAGMENT_SHADER, fragSrc, `${name}.frag`);
-  if (!frag) {
-    gl.deleteShader(vert);
-    return null;
+// --- src/core/gl.js ---
+function initGL(canvas) {
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, depth: true });
+  if (!gl) throw new Error('WebGL2 jest niedostępny w tej przeglądarce.');
+  return gl;
+}
+function loadShaderSource(name) {
+  if (typeof window !== 'undefined' && window.__SHADERS__ && window.__SHADERS__[name]) {
+    return Promise.resolve(window.__SHADERS__[name]);
   }
-
-  const program = gl.createProgram();
-  if (!program) {
-    console.error(`[GL] Failed to allocate WebGLProgram "${name}".`);
-    gl.deleteShader(vert);
-    gl.deleteShader(frag);
-    return null;
+  return fetch('./src/shaders/' + name).then(r => {
+    if (!r.ok) throw new Error('Nie można wczytać shadera: ' + name);
+    return r.text();
+  });
+}
+function compileShader(gl, type, source, label) {
+  const cleanSrc = source.trimStart();
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, cleanSrc);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(sh);
+    console.error('[BLAD SHADERA ' + label + ']:\n' + log);
+    gl.deleteShader(sh);
+    throw new Error('Kompilacja shadera ' + label + ' nie powiodła się: ' + log);
   }
-
-  gl.attachShader(program, vert);
-  gl.attachShader(program, frag);
-  gl.linkProgram(program);
-
-  // Shaders can be safely detached and deleted after linking.
-  gl.detachShader(program, vert);
-  gl.detachShader(program, frag);
-  gl.deleteShader(vert);
-  gl.deleteShader(frag);
-
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    const log = gl.getProgramInfoLog(program) || 'Unknown link error';
-    console.error(`[GL] Program link failed: ${name}\n${log.trim()}`);
-    gl.deleteProgram(program);
-    return null;
+  return sh;
+}
+function createProgram(gl, vsSrc, fsSrc, label) {
+  const vs = compileShader(gl, gl.VERTEX_SHADER, vsSrc, label + '.vert');
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc, label + '.frag');
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(prog);
+    console.error('[BLAD LINKOWANIA ' + label + ']:\n' + log);
+    throw new Error('Linkowanie programu ' + label + ' nie powiodło się: ' + log);
   }
-
-  return program;
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  return prog;
 }
 
-function resizeCanvas(gl, dprCap = 2) {
-  const canvas = gl.canvas;
-  const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
-  const width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
-  const height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+// GPU Bake-on-Load: bezszwowa tekstura 512x512 runa leśnego (mech, igliwie, piasek, mikro-wysokość)
+function bakeProceduralFloorTexture(gl, bakeVs, bakeFs) {
+  const size = 512;
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-    gl.viewport(0, 0, width, height);
-    return true;
-  }
-  return false;
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+
+  const prog = createProgram(gl, bakeVs, bakeFs, 'bake_floor');
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.viewport(0, 0, size, size);
+  gl.disable(gl.DEPTH_TEST);
+  gl.useProgram(prog);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.generateMipmap(gl.TEXTURE_2D);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(fbo);
+  gl.deleteVertexArray(vao);
+  gl.deleteProgram(prog);
+  return tex;
 }
 
-__exports.initGL = initGL;
-__exports.compileShader = compileShader;
-__exports.createProgram = createProgram;
-__exports.resizeCanvas = resizeCanvas;
+// --- src/world/terrain.js ---
+function createTerrainMesh(gl) {
+  const res = CONFIG.GRID_RES;
+  const W = CONFIG.WORLD_SIZE;
+  const vertsPerSide = res + 1;
+  const vertCount = vertsPerSide * vertsPerSide;
 
-  },
-  "core/shaders.js": function(__exports, __require) {
-/**
- * Loads GLSL shader source seamlessly in both modes:
- * - Production bundle (index.html): reads from window.__SHADERS__ injected by build.js
- * - Development mode (dev.html): fetches directly from ./src/<path>
- */
-async function loadShader(relativePath) {
-  const normalized = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
+  // 8 floatów na wierzchołek: pos(3) + normal(3) + biome(2)
+  const data = new Float32Array(vertCount * 8);
+  let ptr = 0;
 
-  if (typeof window !== 'undefined' && window.__SHADERS__ && normalized in window.__SHADERS__) {
-    return window.__SHADERS__[normalized];
+  for (let iz = 0; iz <= res; iz++) {
+    const z = (iz / res) * W;
+    for (let ix = 0; ix <= res; ix++) {
+      const x = (ix / res) * W;
+      const y = getTerrainHeight(x, z);
+      const n = getTerrainNormal(x, z);
+      const b = getTerrainBiome(x, z, y, n[1]);
+
+      data[ptr++] = x;
+      data[ptr++] = y;
+      data[ptr++] = z;
+      data[ptr++] = n[0];
+      data[ptr++] = n[1];
+      data[ptr++] = n[2];
+      data[ptr++] = b[0];
+      data[ptr++] = b[1];
+    }
   }
 
-  const response = await fetch(`./src/${normalized}`);
-  if (!response.ok) {
-    throw new Error(`[Shaders] Failed to load "${normalized}" (HTTP ${response.status})`);
-  }
-  return response.text();
-}
-
-__exports.loadShader = loadShader;
-
-  },
-  "main.js": function(__exports, __require) {
-const __dep_0 = __require("core/gl.js"); const { initGL, createProgram, resizeCanvas } = __dep_0;
-const __dep_1 = __require("core/shaders.js"); const { loadShader } = __dep_1;
-
-function showFallbackError(message) {
-  console.error(`[App] ${message}`);
-  const div = document.createElement('div');
-  div.className = 'fallback-error';
-  div.textContent = message;
-  document.body.appendChild(div);
-}
-
-async function start() {
-  const canvas = document.getElementById('scene');
-  if (!canvas) {
-    showFallbackError('Brak elementu <canvas id="scene">.');
-    return;
-  }
-
-  const gl = initGL(canvas);
-  if (!gl) {
-    showFallbackError('Ta przeglądarka nie obsługuje WebGL2 wymaganego do uruchomienia „Świt w Borze”.');
-    return;
-  }
-
-  let vertSrc;
-  let fragSrc;
-  try {
-    [vertSrc, fragSrc] = await Promise.all([
-      loadShader('shaders/fullscreen.vert'),
-      loadShader('shaders/sky.frag'),
-    ]);
-  } catch (err) {
-    showFallbackError(err instanceof Error ? err.message : String(err));
-    return;
-  }
-
-  const program = createProgram(gl, vertSrc, fragSrc, 'sky');
-  if (!program) {
-    showFallbackError('Błąd kompilacji shadera nieba. Sprawdź konsolę (DevTools).');
-    return;
+  const indices = new Uint32Array(res * res * 6);
+  let iPtr = 0;
+  for (let iz = 0; iz < res; iz++) {
+    for (let ix = 0; ix < res; ix++) {
+      const a = iz * vertsPerSide + ix;
+      const b = (iz + 1) * vertsPerSide + ix;
+      const c = (iz + 1) * vertsPerSide + (ix + 1);
+      const d = iz * vertsPerSide + (ix + 1);
+      // Orientacja CCW patrząc z góry (+Y)
+      indices[iPtr++] = a;
+      indices[iPtr++] = b;
+      indices[iPtr++] = c;
+      indices[iPtr++] = a;
+      indices[iPtr++] = c;
+      indices[iPtr++] = d;
+    }
   }
 
   const vao = gl.createVertexArray();
-  const uResolution = gl.getUniformLocation(program, 'uResolution');
-  const uTime = gl.getUniformLocation(program, 'uTime');
+  gl.bindVertexArray(vao);
 
-  let contextLost = false;
-  canvas.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault();
-    contextLost = true;
-    console.error('[GL] WebGL2 context lost.');
-  });
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
 
-  canvas.addEventListener('webglcontextrestored', () => {
-    contextLost = false;
-    console.info('[GL] WebGL2 context restored — reloading.');
-    window.location.reload();
-  });
+  const stride = 8 * 4;
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 3 * 4);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 6 * 4);
 
+  const ebo = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+
+  gl.bindVertexArray(null);
+  return { vao, indexCount: indices.length, trianglesPerTile: indices.length / 3 };
+}
+
+// Renderuje bezszwową siatkę 3x3 kafelków 200x200m wokół gracza (nieskończony las bez krawędzi)
+function renderTerrain(gl, mesh, uTileOffsetLoc, playerX, playerZ) {
+  const W = CONFIG.WORLD_SIZE;
+  const baseTileX = Math.floor(playerX / W);
+  const baseTileZ = Math.floor(playerZ / W);
+
+  gl.bindVertexArray(mesh.vao);
+  for (let tz = -1; tz <= 1; tz++) {
+    for (let tx = -1; tx <= 1; tx++) {
+      gl.uniform2f(uTileOffsetLoc, (baseTileX + tx) * W, (baseTileZ + tz) * W);
+      gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_INT, 0);
+    }
+  }
+  gl.bindVertexArray(null);
+}
+
+// --- src/main.js ---
+async function startApp() {
+  const canvas = document.getElementById('glcanvas');
+  const menuEl = document.getElementById('tab-menu');
+  const gl = initGL(canvas);
+
+  initNoise(CONFIG.SEED_STRING);
+
+  const [bakeVs, bakeFs, skyVs, skyFs, terVs, terFs] = await Promise.all([
+    loadShaderSource('bake_floor.vert'),
+    loadShaderSource('bake_floor.frag'),
+    loadShaderSource('sky.vert'),
+    loadShaderSource('sky.frag'),
+    loadShaderSource('terrain.vert'),
+    loadShaderSource('terrain.frag')
+  ]);
+
+  const floorTex = bakeProceduralFloorTexture(gl, bakeVs, bakeFs);
+  const skyProg = createProgram(gl, skyVs, skyFs, 'sky');
+  const terProg = createProgram(gl, terVs, terFs, 'terrain');
+  const skyVao = gl.createVertexArray();
+  const terrainMesh = createTerrainMesh(gl);
+
+  // Kierunek niskiego sierpniowego słońca (~07:15 rano)
+  const az = (CONFIG.SUN_AZIMUTH_DEG * Math.PI) / 180.0;
+  const el = (CONFIG.SUN_ELEVATION_DEG * Math.PI) / 180.0;
+  const sunDir = vec3Normalize(
+    Math.cos(el) * Math.cos(az),
+    Math.sin(el),
+    Math.cos(el) * Math.sin(az)
+  );
+
+  const spawn = findScenicSpawn();
+  const state = {
+    x: spawn[0],
+    z: spawn[1],
+    y: getTerrainHeight(spawn[0], spawn[1]) + CONFIG.EYE_HEIGHT,
+    yaw: az * 0.85,
+    pitch: -0.09,
+    menuOpen: false
+  };
+
+  const keys = Object.create(null);
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
+    if (e.code === 'Tab') {
       e.preventDefault();
+      state.menuOpen = !state.menuOpen;
+      menuEl.style.display = state.menuOpen ? 'block' : 'none';
+      if (state.menuOpen && document.pointerLockElement) document.exitPointerLock();
+      return;
+    }
+    keys[e.code] = true;
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  canvas.addEventListener('click', () => {
+    if (!state.menuOpen && canvas.requestPointerLock) {
+      try {
+        const res = canvas.requestPointerLock();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch (_) {}
     }
   });
 
-  const handleResize = () => resizeCanvas(gl, 2);
-  window.addEventListener('resize', handleResize);
-  handleResize();
-
-  const startTime = performance.now();
-
-  function frame(now) {
-    if (!contextLost) {
-      resizeCanvas(gl, 2);
-      const elapsed = (now - startTime) * 0.001;
-
-      gl.useProgram(program);
-      gl.bindVertexArray(vao);
-      gl.uniform2f(uResolution, gl.drawingBufferWidth, gl.drawingBufferHeight);
-      gl.uniform1f(uTime, elapsed);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+  window.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement === canvas) {
+      state.yaw += e.movementX * 0.0022;
+      state.pitch = Math.max(-1.42, Math.min(1.42, state.pitch - e.movementY * 0.0022));
     }
+  });
+
+  const skyLoc = {
+    camForward: gl.getUniformLocation(skyProg, 'uCamForward'),
+    camRight: gl.getUniformLocation(skyProg, 'uCamRight'),
+    camUp: gl.getUniformLocation(skyProg, 'uCamUp'),
+    tanFovAspect: gl.getUniformLocation(skyProg, 'uTanFovAspect'),
+    sunDir: gl.getUniformLocation(skyProg, 'uSunDir')
+  };
+
+  const terLoc = {
+    viewProj: gl.getUniformLocation(terProg, 'uViewProj'),
+    tileOffset: gl.getUniformLocation(terProg, 'uTileOffset'),
+    floorTex: gl.getUniformLocation(terProg, 'uFloorTex'),
+    camPos: gl.getUniformLocation(terProg, 'uCamPos'),
+    sunDir: gl.getUniformLocation(terProg, 'uSunDir')
+  };
+
+  const matProj = new Float32Array(16);
+  const matView = new Float32Array(16);
+  const matVP = new Float32Array(16);
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+    canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  window.__FOREST_DEBUG__ = {
+    mode: '3D-WebGL2-Perspective',
+    stage: '1A',
+    trianglesInScene: terrainMesh.trianglesPerTile * 9,
+    frames: 0,
+    pos: [state.x, state.y, state.z]
+  };
+
+  let lastT = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) * 0.001);
+    lastT = now;
+    const t = now * 0.001;
+
+    // Obrót również z klawiszy strzałek (wygodne bez blokady kursora i w testach przeglądarkowych)
+    if (keys['ArrowLeft']) state.yaw -= 1.6 * dt;
+    if (keys['ArrowRight']) state.yaw += 1.6 * dt;
+    if (keys['ArrowUp']) state.pitch = Math.min(1.42, state.pitch + 1.1 * dt);
+    if (keys['ArrowDown']) state.pitch = Math.max(-1.42, state.pitch - 1.1 * dt);
+
+    const cosY = Math.cos(state.yaw), sinY = Math.sin(state.yaw);
+    let moveF = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+    let moveS = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+
+    if (moveF !== 0 || moveS !== 0) {
+      const len = Math.hypot(moveF, moveS);
+      moveF /= len; moveS /= len;
+      const speed = CONFIG.WALK_SPEED * (keys['ShiftLeft'] || keys['ShiftRight'] ? 1.55 : 1.0);
+      state.x += (cosY * moveF - sinY * moveS) * speed * dt;
+      state.z += (sinY * moveF + cosY * moveS) * speed * dt;
+      const W = CONFIG.WORLD_SIZE;
+      state.x = ((state.x % W) + W) % W;
+      state.z = ((state.z % W) + W) % W;
+    }
+
+    const groundY = getTerrainHeight(state.x, state.z);
+    const breath = Math.sin(t * 1.45) * 0.012;
+    const targetEyeY = groundY + CONFIG.EYE_HEIGHT + breath;
+    state.y += (targetEyeY - state.y) * Math.min(1.0, dt * 14.0);
+
+    const cosP = Math.cos(state.pitch), sinP = Math.sin(state.pitch);
+    const camForward = vec3Normalize(cosP * cosY, sinP, cosP * sinY);
+    const rightRaw = vec3Cross(camForward[0], camForward[1], camForward[2], 0, 1, 0);
+    const camRight = vec3Normalize(rightRaw[0], rightRaw[1], rightRaw[2]);
+    const camUp = vec3Cross(camRight[0], camRight[1], camRight[2], camForward[0], camForward[1], camForward[2]);
+
+    const eye = [state.x, state.y, state.z];
+    const target = [state.x + camForward[0], state.y + camForward[1], state.z + camForward[2]];
+
+    const aspect = canvas.width / canvas.height;
+    const fovy = (CONFIG.FOV_DEG * Math.PI) / 180.0;
+    const tanHalf = Math.tan(fovy * 0.5);
+
+    mat4Perspective(matProj, fovy, aspect, CONFIG.NEAR, CONFIG.FAR);
+    mat4LookAt(matView, eye, target, [0, 1, 0]);
+    mat4Multiply(matVP, matProj, matView);
+
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearDepth(1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // 1. Kopuła nieba 3D (zapis głębokości wyłączony)
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.useProgram(skyProg);
+    gl.bindVertexArray(skyVao);
+    gl.uniform3fv(skyLoc.camForward, camForward);
+    gl.uniform3fv(skyLoc.camRight, camRight);
+    gl.uniform3fv(skyLoc.camUp, camUp);
+    gl.uniform2f(skyLoc.tanFovAspect, tanHalf * aspect, tanHalf);
+    gl.uniform3fv(skyLoc.sunDir, sunDir);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // 2. Prawdziwa siatka 3D terenu Ziemi Łódzkiej z buforem głębokości Z
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+
+    gl.useProgram(terProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, floorTex);
+    gl.uniform1i(terLoc.floorTex, 0);
+    gl.uniformMatrix4fv(terLoc.viewProj, false, matVP);
+    gl.uniform3fv(terLoc.camPos, eye);
+    gl.uniform3fv(terLoc.sunDir, sunDir);
+
+    renderTerrain(gl, terrainMesh, terLoc.tileOffset, state.x, state.z);
+
+    window.__FOREST_DEBUG__.frames++;
+    window.__FOREST_DEBUG__.pos = [
+      Number(state.x.toFixed(2)),
+      Number(state.y.toFixed(2)),
+      Number(state.z.toFixed(2))
+    ];
+
     requestAnimationFrame(frame);
   }
 
   requestAnimationFrame(frame);
 }
 
-start();
+startApp().catch((err) => {
+  console.error('[CRITICAL INIT ERROR]:', err);
+});
 
-  }
-  };
-  const __cache = Object.create(null);
-  function __require(id) {
-    if (__cache[id]) return __cache[id];
-    const factory = __modules[id];
-    if (!factory) throw new Error("[Bundle] Missing module: " + id);
-    const exports = Object.create(null);
-    __cache[id] = exports;
-    factory(exports, __require);
-    return exports;
-  }
-  __require("main.js");
 })();
-  </script>
+</script>
 </body>
 </html>
