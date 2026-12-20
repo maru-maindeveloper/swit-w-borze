@@ -5,9 +5,9 @@
 - [x] Bezszwowe cylindryczne mapowanie 3D kory sosen i brzóz + ażurowe korony
 - [x] Tryb Latania (klawisz F), kamera "Bodycam Grzybiarza" (B), kucanie (C), zoom (PPM/Z)
 - [x] Interaktywne menu pod klawiszem Tab + poranne chmury na niebie
-- [x] God Rays (Wolumetryczne snopy światła) przebijające między pniami i koronami drzew
-- [x] Większa różnorodność powierzchni ziemi + dynamiczne cienie koron (wrzosowiska, chrobotek, torf, korzenie)
-- [x] **Realistyczna roślinność runa 3D (Etap 2B)**: pierzaste rozety paproci, falujące kępy śmiałka pogiętego, krzewinki czarnej jagody z owocami oraz kępy wrzosu 3D (z uginaniem pod nogami gracza)
+- [x] **God Rays (Wolumetryczne snopy światła)** przebijające między pniami i koronami drzew
+- [x] **Większa różnorodność powierzchni ziemi + dynamiczne cienie koron**: wrzosowiska, srebrzysty chrobotek, torf, korzenie
+- [x] **Realistyczna roślinność runa 3D (Etap 2B)**: pierzaste rozety paproci, falujące kępy śmiałka pogiętego, krzewinki czarnej jagody z owocami oraz kępy wrzosu 3D
 
 ## Kolejne kroki do wdrożenia (Krok po kroku)
 - [ ] **Detale dna lasu 3D**: omszałe głazy narzutowe, zwalone próchniejące pnie, ścięte pieńki z widocznymi słojami oraz rozwidlone gałązki i szyszki

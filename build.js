@@ -9,7 +9,11 @@ const shaderFiles = [
   'terrain.vert',
   'terrain.frag',
   'trees.vert',
-  'trees.frag'
+  'trees.frag',
+  'flora.vert',
+  'flora.frag',
+  'post.vert',
+  'post.frag'
 ];
 
 const jsFiles = [
@@ -19,6 +23,7 @@ const jsFiles = [
   'src/core/gl.js',
   'src/world/terrain.js',
   'src/world/trees.js',
+  'src/world/flora.js',
   'src/world/camera.js',
   'src/main.js'
 ];

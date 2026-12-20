@@ -6,34 +6,33 @@ function pushTreeVertex(verts, x, y, z, nx, ny, nz, part, h01, paramZ, tx, ty) {
   verts.push(x, y, z, nx, ny, nz, part, h01, paramZ, tx, ty);
 }
 
-// Zwężająca się rura 3D (pień lub konar) z ciągłymi współrzędnymi cylindrycznymi (cos, sin)
 function addTaperedTube(verts, idxs, points, radii, partType, totalTreeHeight, sides) {
   const baseVertex = verts.length / 11;
   const rings = points.length;
 
   for (let r = 0; r < rings; r++) {
-    const p = points[r];
-    const pPrev = points[Math.max(0, r - 1)];
-    const pNext = points[Math.min(rings - 1, r + 1)];
-    const axis = vec3Normalize(pNext[0] - pPrev[0], pNext[1] - pPrev[1], pNext[2] - pPrev[2]);
-    const ref = Math.abs(axis[1]) < 0.92 ? [0, 1, 0] : [1, 0, 0];
-    const uRaw = vec3Cross(ref[0], ref[1], ref[2], axis[0], axis[1], axis[2]);
-    const U = vec3Normalize(uRaw[0], uRaw[1], uRaw[2]);
-    const W = vec3Cross(axis[0], axis[1], axis[2], U[0], U[1], U[2]);
+    const [px, py, pz] = points[r];
+    const [p0x, p0y, p0z] = points[Math.max(0, r - 1)];
+    const [p1x, p1y, p1z] = points[Math.min(rings - 1, r + 1)];
+    const [ax, ay, az] = vec3Normalize(p1x - p0x, p1y - p0y, p1z - p0z);
+    const [rx, ry, rz] = Math.abs(ay) < 0.92 ? Array.of(0, 1, 0) : Array.of(1, 0, 0);
+    const [urx, ury, urz] = vec3Cross(rx, ry, rz, ax, ay, az);
+    const [ux, uy, uz] = vec3Normalize(urx, ury, urz);
+    const [wx, wy, wz] = vec3Cross(ax, ay, az, ux, uy, uz);
 
     const rad = radii[r];
-    const h01 = Math.min(1.0, Math.max(0.0, p[1] / totalTreeHeight));
+    const h01 = Math.min(1.0, Math.max(0.0, py / totalTreeHeight));
 
     for (let s = 0; s < sides; s++) {
       const ang = (s / sides) * Math.PI * 2.0;
       const ca = Math.cos(ang);
       const sa = Math.sin(ang);
-      const nx = U[0] * ca + W[0] * sa;
-      const ny = U[1] * ca + W[1] * sa;
-      const nz = U[2] * ca + W[2] * sa;
+      const nx = ux * ca + wx * sa;
+      const ny = uy * ca + wy * sa;
+      const nz = uz * ca + wz * sa;
       pushTreeVertex(
         verts,
-        p[0] + nx * rad, p[1] + ny * rad, p[2] + nz * rad,
+        px + nx * rad, py + ny * rad, pz + nz * rad,
         nx, ny, nz,
         partType, h01, rad,
         ca, sa
@@ -52,7 +51,6 @@ function addTaperedTube(verts, idxs, points, radii, partType, totalTreeHeight, s
   }
 }
 
-// Zdeformowana bryła kępy igliwia/liści z cieniowaniem AO i maską ażurowego brzegu
 function addFoliageCluster(verts, idxs, cx, cy, cz, rx, ry, rz, partType, totalTreeHeight, seedPhase) {
   const baseVertex = verts.length / 11;
   const latSteps = 3;
@@ -75,13 +73,12 @@ function addFoliageCluster(verts, idxs, cx, cy, cz, rx, ry, rz, partType, totalT
       const py = cy + uy * ry * lump;
       const pz = cz + uz * rz * lump;
 
-      const n = vec3Normalize(ux / rx, uy / ry, uz / rz);
+      const [nx, ny, nz] = vec3Normalize(ux / rx, uy / ry, uz / rz);
       const h01 = Math.min(1.0, Math.max(0.0, py / totalTreeHeight));
       const ao = Math.min(1.0, Math.max(0.34, 0.62 + 0.38 * uy));
-      // Brzegi kępy są bardziej ażurowe, środek gęstszy
       const coreSolidness = (lat === 0 || lat === latSteps) ? 0.55 : 0.18;
 
-      pushTreeVertex(verts, px, py, pz, n[0], n[1], n[2], partType, h01, ao, coreSolidness, 0.0);
+      pushTreeVertex(verts, px, py, pz, nx, ny, nz, partType, h01, ao, coreSolidness, 0.0);
     }
   }
 
@@ -97,32 +94,29 @@ function addFoliageCluster(verts, idxs, cx, cy, cz, rx, ry, rz, partType, totalT
 }
 
 function buildSpeciesGeometry(gl, isBirch, instData, instanceCount) {
-  const verts = [];
-  const idxs = [];
+  const verts = Array.of();
+  const idxs = Array.of();
 
   if (!isBirch) {
-    // SOSNA ZWYCZAJNA: wysokość bazowa 17.5m, nabieg korzeniowy, lekka krzywizna, tylce i parasolowata korona
     const H = 17.5;
-    const trunkPts = [
-      [0.0, -0.35, 0.0],
-      [0.02, 0.65, 0.01],
-      [0.14, 4.2, -0.08],
-      [0.26, 8.6, 0.06],
-      [0.12, 12.8, 0.16],
-      [-0.06, 15.8, 0.05],
-      [-0.10, 17.3, 0.0]
-    ];
-    const trunkRadii = [0.40, 0.27, 0.22, 0.18, 0.13, 0.08, 0.03];
+    const trunkPts = Array.of(
+      Array.of(0.0, -0.35, 0.0),
+      Array.of(0.02, 0.65, 0.01),
+      Array.of(0.14, 4.2, -0.08),
+      Array.of(0.26, 8.6, 0.06),
+      Array.of(0.12, 12.8, 0.16),
+      Array.of(-0.06, 15.8, 0.05),
+      Array.of(-0.10, 17.3, 0.0)
+    );
+    const trunkRadii = Array.of(0.40, 0.27, 0.22, 0.18, 0.13, 0.08, 0.03);
     addTaperedTube(verts, idxs, trunkPts, trunkRadii, 0.0, H, 7);
 
-    // Suche dolne tylce sosnowe + grube konary w koronie
-    addTaperedTube(verts, idxs, [[0.19, 6.2, -0.02], [0.75, 6.0, -0.35]], [0.055, 0.015], 0.0, H, 4);
-    addTaperedTube(verts, idxs, [[0.23, 8.9, 0.06], [-0.55, 8.75, 0.55]], [0.06, 0.015], 0.0, H, 4);
-    addTaperedTube(verts, idxs, [[0.14, 12.6, 0.15], [1.65, 13.5, 0.65], [2.35, 13.7, 0.90]], [0.10, 0.06, 0.02], 0.0, H, 5);
-    addTaperedTube(verts, idxs, [[0.08, 13.6, 0.12], [-1.55, 14.4, -0.55], [-2.20, 14.6, -0.85]], [0.09, 0.05, 0.02], 0.0, H, 5);
-    addTaperedTube(verts, idxs, [[-0.02, 14.8, 0.08], [0.25, 15.7, -1.55]], [0.08, 0.025], 0.0, H, 5);
+    addTaperedTube(verts, idxs, Array.of(Array.of(0.19, 6.2, -0.02), Array.of(0.75, 6.0, -0.35)), Array.of(0.055, 0.015), 0.0, H, 4);
+    addTaperedTube(verts, idxs, Array.of(Array.of(0.23, 8.9, 0.06), Array.of(-0.55, 8.75, 0.55)), Array.of(0.06, 0.015), 0.0, H, 4);
+    addTaperedTube(verts, idxs, Array.of(Array.of(0.14, 12.6, 0.15), Array.of(1.65, 13.5, 0.65), Array.of(2.35, 13.7, 0.90)), Array.of(0.10, 0.06, 0.02), 0.0, H, 5);
+    addTaperedTube(verts, idxs, Array.of(Array.of(0.08, 13.6, 0.12), Array.of(-1.55, 14.4, -0.55), Array.of(-2.20, 14.6, -0.85)), Array.of(0.09, 0.05, 0.02), 0.0, H, 5);
+    addTaperedTube(verts, idxs, Array.of(Array.of(-0.02, 14.8, 0.08), Array.of(0.25, 15.7, -1.55)), Array.of(0.08, 0.025), 0.0, H, 5);
 
-    // Spłaszczone, wielopiętrowe poduchy sosnowego igliwia
     addFoliageCluster(verts, idxs, 2.05, 13.9, 0.80, 1.85, 0.78, 1.75, 1.0, H, 1.1);
     addFoliageCluster(verts, idxs, -1.95, 14.8, -0.75, 1.80, 0.76, 1.70, 1.0, H, 2.4);
     addFoliageCluster(verts, idxs, 0.30, 15.8, -1.55, 1.75, 0.75, 1.65, 1.0, H, 3.7);
@@ -130,23 +124,22 @@ function buildSpeciesGeometry(gl, isBirch, instData, instanceCount) {
     addFoliageCluster(verts, idxs, 0.85, 16.6, 0.25, 1.95, 0.82, 1.85, 1.0, H, 5.8);
     addFoliageCluster(verts, idxs, -0.35, 17.3, -0.15, 1.85, 0.80, 1.80, 1.0, H, 0.4);
   } else {
-    // BRZOZA BRODAWKOWATA: wys. bazowa 13.5m, smukły jasny pień i przewieszająca się ażurowa korona
     const H = 13.5;
-    const trunkPts = [
-      [0.0, -0.30, 0.0],
-      [0.04, 0.80, 0.02],
-      [0.18, 3.6, 0.10],
-      [0.36, 6.8, 0.16],
-      [0.24, 9.8, 0.04],
-      [0.08, 12.2, -0.08],
-      [0.0, 13.3, -0.12]
-    ];
-    const trunkRadii = [0.24, 0.16, 0.13, 0.10, 0.075, 0.045, 0.02];
+    const trunkPts = Array.of(
+      Array.of(0.0, -0.30, 0.0),
+      Array.of(0.04, 0.80, 0.02),
+      Array.of(0.18, 3.6, 0.10),
+      Array.of(0.36, 6.8, 0.16),
+      Array.of(0.24, 9.8, 0.04),
+      Array.of(0.08, 12.2, -0.08),
+      Array.of(0.0, 13.3, -0.12)
+    );
+    const trunkRadii = Array.of(0.24, 0.16, 0.13, 0.10, 0.075, 0.045, 0.02);
     addTaperedTube(verts, idxs, trunkPts, trunkRadii, 2.0, H, 7);
 
-    addTaperedTube(verts, idxs, [[0.30, 5.8, 0.14], [1.25, 7.6, 0.75], [1.65, 7.1, 1.05]], [0.065, 0.035, 0.015], 2.0, H, 5);
-    addTaperedTube(verts, idxs, [[0.34, 7.2, 0.12], [-1.15, 9.2, -0.60], [-1.55, 8.7, -0.95]], [0.06, 0.03, 0.015], 2.0, H, 5);
-    addTaperedTube(verts, idxs, [[0.22, 9.6, 0.04], [0.45, 11.4, -1.15]], [0.05, 0.02], 2.0, H, 5);
+    addTaperedTube(verts, idxs, Array.of(Array.of(0.30, 5.8, 0.14), Array.of(1.25, 7.6, 0.75), Array.of(1.65, 7.1, 1.05)), Array.of(0.065, 0.035, 0.015), 2.0, H, 5);
+    addTaperedTube(verts, idxs, Array.of(Array.of(0.34, 7.2, 0.12), Array.of(-1.15, 9.2, -0.60), Array.of(-1.55, 8.7, -0.95)), Array.of(0.06, 0.03, 0.015), 2.0, H, 5);
+    addTaperedTube(verts, idxs, Array.of(Array.of(0.22, 9.6, 0.04), Array.of(0.45, 11.4, -1.15)), Array.of(0.05, 0.02), 2.0, H, 5);
 
     addFoliageCluster(verts, idxs, 1.45, 7.4, 0.90, 1.35, 1.65, 1.35, 3.0, H, 1.5);
     addFoliageCluster(verts, idxs, -1.35, 8.9, -0.80, 1.40, 1.75, 1.35, 3.0, H, 2.9);
@@ -199,14 +192,69 @@ function buildSpeciesGeometry(gl, isBirch, instData, instanceCount) {
   };
 }
 
+function bakeCanopyShadowMap(gl, pineList, birchList) {
+  const size = 256;
+  const W = CONFIG.WORLD_SIZE;
+  const pxPerMeter = size / W;
+  const buf = new Uint8Array(size * size * 4);
+
+  function splatList(list, isBirch) {
+    for (let i = 0; i < list.length; i += 6) {
+      const tx = list[i];
+      const tz = list[i + 2];
+      const scale = list[i + 3];
+
+      const crownR = (isBirch ? 2.9 : 3.9) * scale;
+      const rootR = (isBirch ? 1.3 : 1.9) * scale;
+      const maxPix = Math.ceil(crownR * pxPerMeter) + 1;
+      const cx = Math.floor(tx * pxPerMeter);
+      const cz = Math.floor(tz * pxPerMeter);
+
+      for (let dz = -maxPix; dz <= maxPix; dz++) {
+        const pz = ((cz + dz) % size + size) % size;
+        const distZ = dz / pxPerMeter;
+        for (let dx = -maxPix; dx <= maxPix; dx++) {
+          const px = ((cx + dx) % size + size) % size;
+          const distX = dx / pxPerMeter;
+          const d = Math.hypot(distX, distZ);
+          if (d > crownR) continue;
+
+          const idx = (pz * size + px) * 4;
+          const crownVal = Math.pow(1.0 - d / crownR, 1.35) * (isBirch ? 175 : 225);
+          const rootVal = d < rootR ? Math.pow(1.0 - d / rootR, 1.6) * 255 : 0;
+          const birchLitter = isBirch ? Math.pow(1.0 - d / crownR, 1.1) * 230 : 0;
+
+          buf[idx] = Math.min(255, buf[idx] + crownVal * 0.78);
+          buf[idx + 1] = Math.max(buf[idx + 1], rootVal);
+          buf[idx + 2] = Math.max(buf[idx + 2], birchLitter);
+          buf[idx + 3] = 255;
+        }
+      }
+    }
+  }
+
+  splatList(pineList, false);
+  splatList(birchList, true);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return tex;
+}
+
 export function createTreesSystem(gl, spawnX, spawnZ) {
   const W = CONFIG.WORLD_SIZE;
   const cell = 9.2;
   const gridN = Math.floor(W / cell);
 
-  const pineList = [];
-  const birchList = [];
-  const colliders = [];
+  const pineList = Array.of();
+  const birchList = Array.of();
+  const colliders = Array.of();
 
   for (let gz = 0; gz < gridN; gz++) {
     for (let gx = 0; gx < gridN; gx++) {
@@ -218,7 +266,6 @@ export function createTreesSystem(gl, spawnX, spawnZ) {
       const x = ((gx + 0.5) * cell + jx + W) % W;
       const z = ((gz + 0.5) * cell + jz + W) % W;
 
-      // Otwarta przestrzeń widokowa bezpośrednio w punkcie startu
       let dxSpawn = Math.abs(x - spawnX);
       let dzSpawn = Math.abs(z - spawnZ);
       if (dxSpawn > W * 0.5) dxSpawn = W - dxSpawn;
@@ -226,14 +273,10 @@ export function createTreesSystem(gl, spawnX, spawnZ) {
       if (dxSpawn * dxSpawn + dzSpawn * dzSpawn < 7.0 * 7.0) continue;
 
       const y = getTerrainHeight(x, z);
-      const n = getTerrainNormal(x, z);
-      if (n[1] < 0.78) continue;
+      const [nx, ny, nz] = getTerrainNormal(x, z);
+      if (ny < 0.78) continue;
 
-      const biome = getTerrainBiome(x, z, y, n[1]);
-      const moisture = biome[0];
-      const clearing = biome[1];
-
-      // Naturalne śródleśne polany
+      const [moisture, clearing] = getTerrainBiome(x, z, y, ny);
       if (clearing > 0.42 && hash2D(gx, gz, 59) < 0.88) continue;
 
       const scale = 0.78 + hash2D(gx, gz, 71) * 0.50;
@@ -255,10 +298,12 @@ export function createTreesSystem(gl, spawnX, spawnZ) {
 
   const pineMesh = buildSpeciesGeometry(gl, false, new Float32Array(pineList), pineList.length / 6);
   const birchMesh = buildSpeciesGeometry(gl, true, new Float32Array(birchList), birchList.length / 6);
+  const canopyTex = bakeCanopyShadowMap(gl, pineList, birchList);
 
   return {
     pineMesh,
     birchMesh,
+    canopyTex,
     colliders,
     pinesPerTile: pineMesh.instanceCount,
     birchesPerTile: birchMesh.instanceCount,
@@ -273,6 +318,7 @@ export function renderTrees(gl, treesSys, uTileOffsetLoc, playerX, playerZ, camF
   const W = CONFIG.WORLD_SIZE;
   const baseTileX = Math.floor(playerX / W);
   const baseTileZ = Math.floor(playerZ / W);
+  const [cfx, cfy, cfz] = camForward;
 
   gl.disable(gl.CULL_FACE);
 
@@ -282,12 +328,11 @@ export function renderTrees(gl, treesSys, uTileOffsetLoc, playerX, playerZ, camF
       const ox = (baseTileX + tx) * W;
       const oz = (baseTileZ + tz) * W;
 
-      // Szybkie odrzucanie kafelków znajdujących się daleko za plecami kamery
       if (tx !== 0 || tz !== 0) {
         const centerDx = (ox + W * 0.5) - playerX;
         const centerDz = (oz + W * 0.5) - playerZ;
         const dist = Math.hypot(centerDx, centerDz);
-        const dotFwd = (centerDx * camForward[0] + centerDz * camForward[2]) / Math.max(dist, 1.0);
+        const dotFwd = (centerDx * cfx + centerDz * cfz) / Math.max(dist, 1.0);
         if (dist > W * 0.85 && dotFwd < -0.35) continue;
       }
 

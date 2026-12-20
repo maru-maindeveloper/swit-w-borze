@@ -6,10 +6,9 @@ function pushFloraVertex(verts, x, y, z, nx, ny, nz, u, v) {
   verts.push(x, y, z, nx, ny, nz, u, v);
 }
 
-// Prototyp 3D rozety paproci: 7 łukowato wygiętych liści o przekroju V
 function createFernPrototype(gl) {
-  const verts = [];
-  const idxs = [];
+  const verts = Array.of();
+  const idxs = Array.of();
   const frondCount = 7;
   const segs = 3;
 
@@ -33,13 +32,13 @@ function createFernPrototype(gl) {
       const tx = -sa;
       const tz = ca;
 
-      const nL = vec3Normalize(-ca * 0.25 - tx * 0.35, 0.90, -sa * 0.25 - tz * 0.35);
-      const nC = vec3Normalize(-ca * 0.22, 0.97, -sa * 0.22);
-      const nR = vec3Normalize(-ca * 0.25 + tx * 0.35, 0.90, -sa * 0.25 + tz * 0.35);
+      const [nlx, nly, nlz] = vec3Normalize(-ca * 0.25 - tx * 0.35, 0.90, -sa * 0.25 - tz * 0.35);
+      const [ncx, ncy, ncz] = vec3Normalize(-ca * 0.22, 0.97, -sa * 0.22);
+      const [nrx, nry, nrz] = vec3Normalize(-ca * 0.25 + tx * 0.35, 0.90, -sa * 0.25 + tz * 0.35);
 
-      pushFloraVertex(verts, cx - tx * halfW, y + vFold, cz - tz * halfW, nL[0], nL[1], nL[2], -1.0, v);
-      pushFloraVertex(verts, cx, y, cz, nC[0], nC[1], nC[2], 0.0, v);
-      pushFloraVertex(verts, cx + tx * halfW, y + vFold, cz + tz * halfW, nR[0], nR[1], nR[2], 1.0, v);
+      pushFloraVertex(verts, cx - tx * halfW, y + vFold, cz - tz * halfW, nlx, nly, nlz, -1.0, v);
+      pushFloraVertex(verts, cx, y, cz, ncx, ncy, ncz, 0.0, v);
+      pushFloraVertex(verts, cx + tx * halfW, y + vFold, cz + tz * halfW, nrx, nry, nrz, 1.0, v);
     }
 
     for (let s = 0; s < segs; s++) {
@@ -61,10 +60,9 @@ function createFernPrototype(gl) {
   return { vbo, ebo, indexCount: idxs.length, tris: idxs.length / 3 };
 }
 
-// Prototyp 3D kępy leśnej trawy (śmiałek pogięty): 8 wygiętych geometrycznych źdźbeł
 function createGrassPrototype(gl) {
-  const verts = [];
-  const idxs = [];
+  const verts = Array.of();
+  const idxs = Array.of();
   const blades = 8;
 
   for (let b = 0; b < blades; b++) {
@@ -81,22 +79,19 @@ function createGrassPrototype(gl) {
     const w1 = 0.009;
 
     const baseVert = verts.length / 8;
-    const n0 = vec3Normalize(ca * 0.45, 0.88, sa * 0.45);
-    const n1 = vec3Normalize(ca * 0.65, 0.75, sa * 0.65);
+    const [n0x, n0y, n0z] = vec3Normalize(ca * 0.45, 0.88, sa * 0.45);
+    const [n1x, n1y, n1z] = vec3Normalize(ca * 0.65, 0.75, sa * 0.65);
 
-    // Dół źdźbła (v = 0)
-    pushFloraVertex(verts, ca * r0 - tx * w0, -0.01, sa * r0 - tz * w0, n0[0], n0[1], n0[2], -1.0, 0.0);
-    pushFloraVertex(verts, ca * r0 + tx * w0, -0.01, sa * r0 + tz * w0, n0[0], n0[1], n0[2], 1.0, 0.0);
+    pushFloraVertex(verts, ca * r0 - tx * w0, -0.01, sa * r0 - tz * w0, n0x, n0y, n0z, -1.0, 0.0);
+    pushFloraVertex(verts, ca * r0 + tx * w0, -0.01, sa * r0 + tz * w0, n0x, n0y, n0z, 1.0, 0.0);
 
-    // Środek źdźbła (v = 0.55)
     const rMid = r0 + spread * 0.48;
     const yMid = h * 0.64;
-    pushFloraVertex(verts, ca * rMid - tx * w1, yMid, sa * rMid - tz * w1, n1[0], n1[1], n1[2], -0.7, 0.55);
-    pushFloraVertex(verts, ca * rMid + tx * w1, yMid, sa * rMid + tz * w1, n1[0], n1[1], n1[2], 0.7, 0.55);
+    pushFloraVertex(verts, ca * rMid - tx * w1, yMid, sa * rMid - tz * w1, n1x, n1y, n1z, -0.7, 0.55);
+    pushFloraVertex(verts, ca * rMid + tx * w1, yMid, sa * rMid + tz * w1, n1x, n1y, n1z, 0.7, 0.55);
 
-    // Ostry wierzchołek źdźbła (v = 1.0)
     const rTip = r0 + spread;
-    pushFloraVertex(verts, ca * rTip, h * 0.96, sa * rTip, n1[0], n1[1], n1[2], 0.0, 1.0);
+    pushFloraVertex(verts, ca * rTip, h * 0.96, sa * rTip, n1x, n1y, n1z, 0.0, 1.0);
 
     idxs.push(baseVert, baseVert + 2, baseVert + 3);
     idxs.push(baseVert, baseVert + 3, baseVert + 1);
@@ -114,10 +109,9 @@ function createGrassPrototype(gl) {
   return { vbo, ebo, indexCount: idxs.length, tris: idxs.length / 3 };
 }
 
-// Prototyp 3D rozkrzewionej krzewinki jagody / kępy wrzosu: 4 łukowate gałązki
 function createShrubPrototype(gl) {
-  const verts = [];
-  const idxs = [];
+  const verts = Array.of();
+  const idxs = Array.of();
   const boughs = 4;
 
   for (let b = 0; b < boughs; b++) {
@@ -128,17 +122,17 @@ function createShrubPrototype(gl) {
     const tz = ca;
 
     const baseVert = verts.length / 8;
-    const steps = [
+    const steps = Array.of(
       { v: 0.0, r: 0.02, y: -0.01, hw: 0.08 },
       { v: 0.52, r: 0.13, y: 0.21, hw: 0.15 },
       { v: 1.0, r: 0.24, y: 0.32, hw: 0.13 }
-    ];
+    );
 
     for (let s = 0; s < steps.length; s++) {
       const st = steps[s];
-      const n = vec3Normalize(ca * 0.38, 0.92, sa * 0.38);
-      pushFloraVertex(verts, ca * st.r - tx * st.hw, st.y, sa * st.r - tz * st.hw, n[0], n[1], n[2], -1.0, st.v);
-      pushFloraVertex(verts, ca * st.r + tx * st.hw, st.y, sa * st.r + tz * st.hw, n[0], n[1], n[2], 1.0, st.v);
+      const [nx, ny, nz] = vec3Normalize(ca * 0.38, 0.92, sa * 0.38);
+      pushFloraVertex(verts, ca * st.r - tx * st.hw, st.y, sa * st.r - tz * st.hw, nx, ny, nz, -1.0, st.v);
+      pushFloraVertex(verts, ca * st.r + tx * st.hw, st.y, sa * st.r + tz * st.hw, nx, ny, nz, 1.0, st.v);
     }
 
     idxs.push(baseVert, baseVert + 2, baseVert + 3, baseVert, baseVert + 3, baseVert + 1);
@@ -201,10 +195,9 @@ export function createFloraSystem(gl, treesSys) {
   const sectorGrid = 4;
   const sectorSize = W / sectorGrid;
 
-  // Siatka przestrzenna pni do szybkiego unikania wnętrza drzew i sadzenia paproci/jagód w ich pobliżu
   const bucketN = 40;
   const bucketSize = W / bucketN;
-  const buckets = Array.from({ length: bucketN * bucketN }, () => []);
+  const buckets = Array.from({ length: bucketN * bucketN }, () => Array.of());
   for (let i = 0; i < treesSys.colliders.length; i++) {
     const c = treesSys.colliders[i];
     const bx = Math.min(bucketN - 1, Math.floor(c.x / bucketSize));
@@ -234,22 +227,21 @@ export function createFloraSystem(gl, treesSys) {
     return minClearance;
   }
 
-  const sectors = [];
+  const sectors = Array.of();
   for (let sz = 0; sz < sectorGrid; sz++) {
     for (let sx = 0; sx < sectorGrid; sx++) {
       sectors.push({
         cx: (sx + 0.5) * sectorSize,
         cz: (sz + 0.5) * sectorSize,
-        ferns: [],
-        grass: [],
-        shrubs: []
+        ferns: Array.of(),
+        grass: Array.of(),
+        shrubs: Array.of()
       });
     }
   }
 
   let totalFerns = 0, totalGrass = 0, totalBilberries = 0, totalHeather = 0;
 
-  // Próbkowanie na gęstej siatce ~2.05m (ponad 38 000 potencjalnych mikrosiedlisk)
   const cell = 2.05;
   const gridN = Math.floor(W / cell);
 
@@ -262,16 +254,13 @@ export function createFloraSystem(gl, treesSys) {
       const z = (((gz + hash2D(gx, gz, 353)) * cell) % W + W) % W;
 
       const y = getTerrainHeight(x, z);
-      const n = getTerrainNormal(x, z);
-      // Pomijamy strome piaszczyste skarpy
-      if (n[1] < 0.84) continue;
+      const [nx, ny, nz] = getTerrainNormal(x, z);
+      if (ny < 0.84) continue;
 
       const clearance = nearestTrunkInfo(x, z);
       if (clearance < 0.16) continue;
 
-      const biome = getTerrainBiome(x, z, y, n[1]);
-      const moisture = biome[0];
-      const clearing = biome[1];
+      const [moisture, clearing] = getTerrainBiome(x, z, y, ny);
 
       const sx = Math.min(sectorGrid - 1, Math.floor(x / sectorSize));
       const sz = Math.min(sectorGrid - 1, Math.floor(z / sectorSize));
@@ -284,11 +273,8 @@ export function createFloraSystem(gl, treesSys) {
 
       const nearTreeBonus = clearance < 3.4 ? 0.22 : 0.0;
 
-      // 1. Paprocie w wilgotniejszych, lekko ocienionych partiach boru i brzeziny
       const fernSuit = (moisture > 0.38 ? (moisture - 0.30) * 1.15 : 0.0) + nearTreeBonus - clearing * 0.45;
-      // 2. Wrzosy 3D na słonecznych, suchszych polanach
       const heatherSuit = (clearing > 0.26 && moisture < 0.56) ? clearing * 1.35 * clumpNoise : 0.0;
-      // 3. Krzewinki czarnej jagody (rozległe jagodziska na mchu pod sosnami)
       const bilberrySuit = (moisture > 0.26 && moisture < 0.78 && clearing < 0.55) ? (0.42 + clumpNoise * 0.45 + nearTreeBonus * 0.5) : 0.0;
 
       if (heatherSuit > 0.32 && rSpecies < 0.62) {
@@ -304,4 +290,88 @@ export function createFloraSystem(gl, treesSys) {
         sec.shrubs.push(x, y, z, sc, yaw, 2.0, seed);
         totalBilberries++;
       } else {
-        // Kępy fa
+        const grassProb = 0.45 + clearing * 0.45;
+        if (hash2D(gx, gz, 547) < grassProb) {
+          const sc = 0.75 + hash2D(gx, gz, 563) * 0.72;
+          sec.grass.push(x, y, z, sc, yaw, 1.0, seed);
+          totalGrass++;
+        }
+      }
+    }
+  }
+
+  const fernProto = createFernPrototype(gl);
+  const grassProto = createGrassPrototype(gl);
+  const shrubProto = createShrubPrototype(gl);
+
+  const gpuSectors = sectors.map((sec) => ({
+    cx: sec.cx,
+    cz: sec.cz,
+    fernBatch: uploadFloraBatchVao(gl, fernProto, sec.ferns),
+    grassBatch: uploadFloraBatchVao(gl, grassProto, sec.grass),
+    shrubBatch: uploadFloraBatchVao(gl, shrubProto, sec.shrubs)
+  }));
+
+  return {
+    gpuSectors,
+    totalFerns,
+    totalGrass,
+    totalBilberries,
+    totalHeather,
+    floraPerTile: totalFerns + totalGrass + totalBilberries + totalHeather
+  };
+}
+
+export function renderFlora(gl, floraSys, uTileOffsetLoc, playerX, playerZ, camForward, floraDensity) {
+  if (floraDensity <= 0.01) return 0;
+
+  const W = CONFIG.WORLD_SIZE;
+  const baseTileX = Math.floor(playerX / W);
+  const baseTileZ = Math.floor(playerZ / W);
+  const [cfx, cfy, cfz] = camForward;
+
+  gl.disable(gl.CULL_FACE);
+
+  let trisDrawn = 0;
+  for (let tz = -1; tz <= 1; tz++) {
+    for (let tx = -1; tx <= 1; tx++) {
+      const ox = (baseTileX + tx) * W;
+      const oz = (baseTileZ + tz) * W;
+
+      for (let i = 0; i < floraSys.gpuSectors.length; i++) {
+        const sec = floraSys.gpuSectors[i];
+        const dx = (ox + sec.cx) - playerX;
+        const dz = (oz + sec.cz) - playerZ;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist > 168.0) continue;
+        if (dist > 76.0) {
+          const dotFwd = (dx * cfx + dz * cfz) / dist;
+          if (dotFwd < -0.32) continue;
+        }
+
+        gl.uniform2f(uTileOffsetLoc, ox, oz);
+
+        if (sec.fernBatch) {
+          gl.bindVertexArray(sec.fernBatch.vao);
+          gl.drawElementsInstanced(gl.TRIANGLES, sec.fernBatch.indexCount, gl.UNSIGNED_SHORT, 0, sec.fernBatch.instanceCount);
+          trisDrawn += sec.fernBatch.tris;
+        }
+        if (sec.grassBatch) {
+          gl.bindVertexArray(sec.grassBatch.vao);
+          gl.drawElementsInstanced(gl.TRIANGLES, sec.grassBatch.indexCount, gl.UNSIGNED_SHORT, 0, sec.grassBatch.instanceCount);
+          trisDrawn += sec.grassBatch.tris;
+        }
+        if (sec.shrubBatch) {
+          gl.bindVertexArray(sec.shrubBatch.vao);
+          gl.drawElementsInstanced(gl.TRIANGLES, sec.shrubBatch.indexCount, gl.UNSIGNED_SHORT, 0, sec.shrubBatch.instanceCount);
+          trisDrawn += sec.shrubBatch.tris;
+        }
+      }
+    }
+  }
+
+  gl.bindVertexArray(null);
+  gl.enable(gl.CULL_FACE);
+  return trisDrawn;
+}

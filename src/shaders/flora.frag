@@ -43,17 +43,14 @@ void main() {
   float ao = mix(0.42, 1.0, smoothstep(0.0, 0.65, v));
 
   if (vSpecies < 0.5) {
-    // === 0: PAPROĆ LEŚNA (Narecznica / Orlica — pierzaste, ząbkowane listki) ===
     float frondEnv = sin(pow(v, 0.68) * 3.07) * 0.96 + 0.04;
     if (absU > frondEnv) discard;
 
     float rachisWidth = mix(0.068, 0.016, v);
     if (absU < rachisWidth) {
-      // Główna oś liścia paproci (osadka)
       albedo = mix(vec3(0.055, 0.085, 0.025), vec3(0.115, 0.195, 0.045), v);
       subsurface = 0.25;
     } else {
-      // Naprzemianległe listki boczne (pinnae) z drobnym karbowaniem
       float sideShift = u > 0.0 ? 0.0 : 0.35;
       float pinnaFreq = 16.5;
       float pinnaCoord = v * pinnaFreq - absU * 1.45 + sideShift;
@@ -72,7 +69,6 @@ void main() {
       vec3 freshFern = vec3(0.115, 0.255, 0.046);
       albedo = mix(deepFern, freshFern, v * 0.62 + vein * 0.22 + ageTint * 0.16);
 
-      // Sierpniowe lekko rdzawe końcówki starszych liści orlicy
       float autumnTip = smoothstep(0.78, 0.99, v) * step(0.58, fract(vSeed * 0.71));
       albedo = mix(albedo, vec3(0.24, 0.145, 0.042), autumnTip * 0.72);
       subsurface = 0.85;
@@ -80,7 +76,6 @@ void main() {
     }
 
   } else if (vSpecies < 1.5) {
-    // === 1: TRAWA LEŚNA (Śmiałek pogięty — smukłe źdźbła ze złotawymi kłosami) ===
     float dryVar = fract(vSeed * 0.53);
     vec3 rootCol = vec3(0.038, 0.088, 0.024);
     vec3 midCol = mix(vec3(0.075, 0.175, 0.038), vec3(0.115, 0.210, 0.050), dryVar);
@@ -92,28 +87,23 @@ void main() {
     specMask = 0.50;
 
   } else if (vSpecies < 2.5) {
-    // === 2: KRZEWINKA CZARNEJ JAGODY (zielone łodyżki, jajowate listki i ciemne jagody) ===
     float taper = sin(pow(v, 0.55) * 2.95) * 0.92 + 0.12;
     if (absU > taper) discard;
 
-    // Rozgałęzione zielone kanciaste gałązki jagodziska
     float mainTwig = abs(u - sin(v * 7.5 + vSeed) * 0.14);
     float sideTwig = abs(absU - (v * 0.65 - 0.08));
     bool onStem = (mainTwig < mix(0.055, 0.020, v)) || (v > 0.18 && sideTwig < 0.024);
 
-    // Siatka listków i owoców czarnej jagody
     vec2 grid = vec2(u * 3.6, v * 7.2);
     vec2 cellId = floor(grid);
     vec2 cellF = fract(grid) - 0.5;
     float rnd = hash21(cellId + floor(vSeed * 13.0));
 
-    // Sprawdzenie, czy w tym oczku wisi dojrzała czarna jagoda (z woskowym sinym nalotem!)
     vec2 berryPos = cellF - vec2((rnd - 0.5) * 0.22, -0.08);
     float berryR = length(berryPos);
     bool hasBerry = (v > 0.22 && v < 0.84) && (rnd > 0.74) && (berryR < 0.25);
 
     if (hasBerry) {
-      // Trójwymiarowa normalna kuli jagody dla naturalnego połysku i nalotu woskowego
       float bz = sqrt(max(0.0, 1.0 - (berryR / 0.25) * (berryR / 0.25)));
       vec3 berryLocalN = normalize(vec3(berryPos.x * 2.8, berryPos.y * 2.8, bz));
       N = normalize(mix(N, vec3(berryLocalN.x, berryLocalN.y * 0.6 + 0.4, berryLocalN.z), 0.72));
@@ -126,7 +116,6 @@ void main() {
       albedo = vec3(0.052, 0.125, 0.032);
       subsurface = 0.22;
     } else {
-      // Drobne jajowate listki borówki czernicy
       float ang = (rnd - 0.5) * 1.4;
       float ca = cos(ang), sa = sin(ang);
       vec2 rotUv = mat2(ca, -sa, sa, ca) * cellF;
@@ -139,7 +128,6 @@ void main() {
     }
 
   } else {
-    // === 3: KĘPA WRZOSU 3D (Calluna vulgaris — zdrewniałe gałązki i liliowe kwiatostany) ===
     float bushEnv = sin(pow(v, 0.6) * 2.9) * 0.90 + 0.12;
     if (absU > bushEnv) discard;
 
@@ -152,7 +140,6 @@ void main() {
     if (stemDist > 0.045 && (length(hF) > 0.43 || hr < 0.20)) discard;
 
     if (v > 0.42 && hr > 0.36 && stemDist >= 0.03) {
-      // Drobne dzwoneczkowate kwiaty sierpniowego wrzosu
       albedo = mix(vec3(0.24, 0.075, 0.20), vec3(0.44, 0.165, 0.35), hr);
       subsurface = 0.68;
     } else {
@@ -161,7 +148,6 @@ void main() {
     }
   }
 
-  // Zgodność z dynamicznymi cieniami koron i pni drzew z terrain.frag!
   vec2 sunProj = uSunDir.xz / max(uSunDir.y, 0.11);
   float crownHitLow = texture(uCanopyTex, (vWorldPos.xz + sunProj * 9.5) / uWorldSize).r;
   float crownHitHigh = texture(uCanopyTex, (vWorldPos.xz + sunProj * 14.5) / uWorldSize).r;
@@ -175,16 +161,13 @@ void main() {
 
   vec3 color = albedo * (sunRadiance * mix(NdotL, wrapDiff, 0.55) * (0.45 + 0.55 * ao) + skyAmbient * ao);
 
-  // Prześwietlenie liści paproci, traw i jagód niskim porannym słońcem
   float backLit = pow(max(dot(-V, uSunDir), 0.0), 3.0) * subsurface * canopyShadow * ao;
   color += albedo * vec3(3.3, 2.35, 0.98) * backLit;
 
-  // Subtelny połysk porannej rosy na liściach i jagodach
   vec3 H = normalize(uSunDir + V);
   float dewSpec = pow(max(dot(N, H), 0.0), 52.0) * specMask * canopyShadow * exp(-dist * 0.05);
   color += vec3(1.5, 1.3, 0.95) * dewSpec * 0.38;
 
-  // Identyczna mgła dolinowa jak na terenie i drzewach
   float avgY = 0.5 * (uCamPos.y + vWorldPos.y);
   float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);
   float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));

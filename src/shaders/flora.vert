@@ -29,7 +29,6 @@ void main() {
   float species = aFloraInstMeta.y;
   float seed = aFloraInstMeta.z;
 
-  // Płynne wygaszanie dalekich roślin oraz obsługa suwaka gęstości runa (60 FPS)
   float dist = distance(uCamPos, baseWorld);
   float maxRange = species < 0.5 ? 96.0 : 84.0;
   float distScale = smoothstep(maxRange, maxRange - 24.0, dist);
@@ -54,14 +53,12 @@ void main() {
 
   float tipFactor = aFloraUv.y * aFloraUv.y;
 
-  // Fale porannego wiatru przechodzące przez runo
   float wavePhase = uTime * 1.9 + baseWorld.x * 0.22 + baseWorld.z * 0.17 + seed * 3.1;
   float flex = (species > 0.5 && species < 1.5) ? 0.075 : (species < 0.5 ? 0.055 : 0.024);
   float gust = sin(wavePhase) + 0.45 * sin(wavePhase * 2.3 + aFloraPos.x * 4.0);
   rotP.x += gust * flex * tipFactor * uWindStrength;
   rotP.z += cos(wavePhase * 0.87) * flex * 0.7 * tipFactor * uWindStrength;
 
-  // Naturalne rozchylanie paproci, traw i krzewinek pod nogami idącego grzybiarza
   vec2 away = baseWorld.xz + rotP.xz - uCamPos.xz;
   float dFeet = length(away);
   float verticalProx = 1.0 - smoothstep(0.4, 2.3, abs((uCamPos.y - 1.2) - baseWorld.y));
