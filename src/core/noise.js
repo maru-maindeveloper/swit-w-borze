@@ -22,14 +22,19 @@ export function initNoise(seedStr) {
   for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
 }
 
+export function hash2D(ix, iz, salt) {
+  let n = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263) ^ Math.imul(salt, 1442695041);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295.0;
+}
+
 function fade(t) {
   return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
 
-// Sciśle okresowy szum 2D na torze [0..period)
 function periodicNoise2D(ux, uz, period, salt) {
-  const gx = ((ux % 1.0) + 1.0) % 1.0 * period;
-  const gz = ((uz % 1.0) + 1.0) % 1.0 * period;
+  const gx = (((ux % 1.0) + 1.0) % 1.0) * period;
+  const gz = (((uz % 1.0) + 1.0) % 1.0) * period;
   const x0 = Math.floor(gx);
   const z0 = Math.floor(gz);
   const fx = gx - x0;
@@ -51,32 +56,30 @@ function periodicNoise2D(ux, uz, period, salt) {
   return (nx0 + v * (nx1 - nx0)) * 2.0 - 1.0;
 }
 
-// Pagórkowaty krajobraz polodowcowy Ziemi Łódzkiej (200x200m bez szwów)
+// Pagórkowaty krajobraz polodowcowy Ziemi Łódzkiej na torze 400x400m
 export function getTerrainHeight(x, z) {
   const W = CONFIG.WORLD_SIZE;
   const ux = x / W;
   const uz = z / W;
 
-  // Łagodne wały morenowe
+  const macroMoraine = periodicNoise2D(ux, uz, 3, 5) * 6.4;
   const hills =
-    periodicNoise2D(ux, uz, 3, 11) * 4.6 +
-    periodicNoise2D(ux, uz, 6, 37) * 2.1 +
-    periodicNoise2D(ux, uz, 12, 73) * 0.85;
+    periodicNoise2D(ux, uz, 6, 11) * 4.2 +
+    periodicNoise2D(ux, uz, 12, 37) * 1.9 +
+    periodicNoise2D(ux, uz, 24, 73) * 0.82;
 
-  // Piaszczysto-gliniasty parów (erozyjne wcięcie)
-  const gullyRaw = Math.abs(periodicNoise2D(ux, uz, 4, 109));
-  const gully = -Math.pow(Math.max(0.0, 1.0 - gullyRaw * 3.2), 2.2) * 2.6;
+  const gullyRaw = Math.abs(periodicNoise2D(ux, uz, 7, 109));
+  const gully = -Math.pow(Math.max(0.0, 1.0 - gullyRaw * 3.4), 2.2) * 3.1;
 
-  // Drobne kępy mchu i mikro-nierówności pod butami
   const micro =
-    periodicNoise2D(ux, uz, 28, 151) * 0.24 +
-    periodicNoise2D(ux, uz, 64, 197) * 0.08;
+    periodicNoise2D(ux, uz, 56, 151) * 0.24 +
+    periodicNoise2D(ux, uz, 112, 197) * 0.08;
 
-  return hills + gully + micro;
+  return macroMoraine + hills + gully + micro;
 }
 
 export function getTerrainNormal(x, z) {
-  const e = 0.35;
+  const e = 0.4;
   const hL = getTerrainHeight(x - e, z);
   const hR = getTerrainHeight(x + e, z);
   const hD = getTerrainHeight(x, z - e);
@@ -88,23 +91,21 @@ export function getTerrainBiome(x, z, height, normalY) {
   const W = CONFIG.WORLD_SIZE;
   const ux = x / W;
   const uz = z / W;
-  const wetNoise = periodicNoise2D(ux, uz, 5, 211) * 0.5 + 0.5;
-  // Wilgotność wyższa w nieckach i cieniach
-  const moisture = Math.min(1.0, Math.max(0.0, (-height * 0.14 + 0.45) * 0.65 + wetNoise * 0.35));
-  // Śródleśne polanki
-  const clearRaw = periodicNoise2D(ux, uz, 4, 241) * 0.5 + 0.5;
-  const clearing = Math.min(1.0, Math.max(0.0, (clearRaw - 0.58) * 3.0)) * Math.min(1.0, normalY * 1.1);
+  const wetNoise = periodicNoise2D(ux, uz, 9, 211) * 0.5 + 0.5;
+  const moisture = Math.min(1.0, Math.max(0.0, (-height * 0.10 + 0.46) * 0.65 + wetNoise * 0.35));
+  const clearRaw = periodicNoise2D(ux, uz, 7, 241) * 0.5 + 0.5;
+  const clearing = Math.min(1.0, Math.max(0.0, (clearRaw - 0.59) * 3.1)) * Math.min(1.0, normalY * 1.1);
   return [moisture, clearing];
 }
 
-// Znajduje malownicze wzgórze z widokiem na zamgloną nieckę o świcie
 export function findScenicSpawn() {
-  let bestX = 40.0, bestZ = 40.0, bestScore = -999;
-  for (let gx = 10; gx < 190; gx += 10) {
-    for (let gz = 10; gz < 190; gz += 10) {
+  const W = CONFIG.WORLD_SIZE;
+  let bestX = 80.0, bestZ = 80.0, bestScore = -999;
+  for (let gx = 24; gx < W - 24; gx += 16) {
+    for (let gz = 24; gz < W - 24; gz += 16) {
       const hHere = getTerrainHeight(gx, gz);
-      const hAhead = getTerrainHeight(gx + 28, gz + 6);
-      const score = (hHere - hAhead) + (hHere > 1.0 && hHere < 4.5 ? 2.0 : 0.0);
+      const hAhead = getTerrainHeight(gx + 34, gz + 8);
+      const score = (hHere - hAhead) + (hHere > 1.5 && hHere < 6.5 ? 2.5 : 0.0);
       if (score > bestScore) {
         bestScore = score;
         bestX = gx;

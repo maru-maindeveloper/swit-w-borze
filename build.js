@@ -19,6 +19,7 @@ const jsFiles = [
   'src/core/gl.js',
   'src/world/terrain.js',
   'src/world/trees.js',
+  'src/world/camera.js',
   'src/main.js'
 ];
 
@@ -32,7 +33,7 @@ bundledJS += 'window.__SHADERS__ = ' + JSON.stringify(shadersMap) + ';\n\n';
 
 for (const jf of jsFiles) {
   let code = fs.readFileSync(path.join(__dirname, jf), 'utf8');
-  code = code.replace(/^\s*import\s+.*?from\s+['"].*?['"];?\s*$/gm, '');
+  code = code.replace(/^\s*import\s+[\s\S]*?from\s+['"].*?['"];?\s*$/gm, '');
   code = code.replace(/^\s*export\s+(?=(?:async\s+)?function\b|const\b|let\b|class\b)/gm, '');
   bundledJS += '// --- ' + jf + ' ---\n' + code.trim() + '\n\n';
 }

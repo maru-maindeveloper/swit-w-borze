@@ -9,6 +9,7 @@ out vec4 fragColor;
 uniform sampler2D uFloorTex;
 uniform vec3 uCamPos;
 uniform vec3 uSunDir;
+uniform float uFogDensity;
 
 vec3 acesFilm(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -25,7 +26,6 @@ void main() {
   float dist = length(toCam);
   vec3 V = toCam / max(dist, 0.0001);
 
-  // Dwie skale próbkowania proceduralnej tekstury runa (eliminuje powtarzalność)
   vec4 detailNear = texture(uFloorTex, vWorldPos.xz * 0.42);
   vec4 detailMacro = texture(uFloorTex, vWorldPos.xz * 0.085 + vec2(0.37, 0.71));
 
@@ -38,12 +38,10 @@ void main() {
   float moisture = vBiome.x;
   float clearing = vBiome.y;
 
-  // Wagi biomów Ziemi Łódzkiej: mech w nieckach, igliwie na stokach, gliniasty piasek na skarpach
   float sandWeight = smoothstep(0.14, 0.34, slope + (detailMacro.b - 0.5) * 0.12);
   float mossWeight = clamp(moisture * 1.15 + (mossPat - 0.45) * 0.55 - sandWeight * 1.3, 0.0, 1.0);
   mossWeight = mix(mossWeight, mossWeight * 1.25, clearing * 0.4);
 
-  // Kolory organiczne (przestrzeń liniowa HDR)
   vec3 colPineLitter = mix(vec3(0.085, 0.052, 0.028), vec3(0.155, 0.098, 0.050), needlePat);
   vec3 colMoss = mix(vec3(0.038, 0.095, 0.026), vec3(0.115, 0.215, 0.052), mossPat);
   vec3 colMeadowMoss = vec3(0.145, 0.240, 0.065);
@@ -53,7 +51,6 @@ void main() {
   vec3 albedo = mix(colPineLitter, colMoss, mossWeight);
   albedo = mix(albedo, colSandyClay, sandWeight);
 
-  // Mikro-relief 3D podłoża zanikający płynnie z odległością (zero migotania w oddali)
   float bumpFade = exp(-dist * 0.045);
   float eps = 0.03;
   float hC = detailNear.a;
@@ -62,9 +59,7 @@ void main() {
   vec3 bump = vec3((hC - hX) * 1.8, 0.0, (hC - hZ) * 1.8) * bumpFade;
   N = normalize(N + bump);
 
-  // Oświetlenie: niskie złote słońce + chłodne światło nieba + ciepłe odbicie od runa
   float NdotL = max(dot(N, uSunDir), 0.0);
-  // Miękkie samo-cieniowanie makro-pagórków o świcie
   float horizonShadow = smoothstep(-0.04, 0.16, dot(normalize(vNormal), uSunDir));
   vec3 sunRadiance = vec3(2.55, 1.72, 0.92) * horizonShadow;
 
@@ -73,17 +68,15 @@ void main() {
 
   vec3 color = albedo * (sunRadiance * NdotL + skyAmbient * ao);
 
-  // Poranna rosa skrząca się na mchu i polankach pod słońce
   vec3 H = normalize(uSunDir + V);
   float wetSpec = pow(max(dot(N, H), 0.0), 42.0) * (0.18 + 0.45 * mossWeight) * horizonShadow;
   vec2 dewCell = floor(vWorldPos.xz * 26.0);
   float dewSparkle = step(0.965, hash21(dewCell)) * pow(max(dot(N, H), 0.0), 140.0) * mossWeight * exp(-dist * 0.09);
   color += vec3(1.8, 1.55, 1.15) * (wetSpec * 0.25 + dewSparkle * 2.4 * horizonShadow);
 
-  // Wolumetryczna mgła radiacyjna — wyraźnie gęstsza w wilgotnych nieckach i parowach!
   float avgY = 0.5 * (uCamPos.y + vWorldPos.y);
-  float valleyDensity = exp(-max(avgY + 2.2, -1.5) * 0.34);
-  float fogAmount = 1.0 - exp(-dist * (0.0052 + 0.0085 * valleyDensity));
+  float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);
+  float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));
   fogAmount = clamp(fogAmount, 0.0, 0.97);
 
   float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);

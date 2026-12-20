@@ -1,85 +1,60 @@
 #version 300 es
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in float aPart;
-
-layout(location = 3) in vec3 aInstPos;
-layout(location = 4) in vec2 aInstScale;
-layout(location = 5) in float aInstRot;
-layout(location = 6) in float aInstPhase;
+layout(location = 0) in vec3 aLocalPos;
+layout(location = 1) in vec3 aLocalNormal;
+layout(location = 2) in vec3 aBarkParam;
+layout(location = 3) in vec2 aTubeCoord;
+layout(location = 4) in vec4 aInstPosScale;
+layout(location = 5) in vec2 aInstRotSeed;
 
 uniform mat4 uViewProj;
 uniform vec2 uTileOffset;
 uniform float uTime;
-uniform float uSpecies;
+uniform float uWindStrength;
 
 out vec3 vWorldPos;
 out vec3 vNormal;
-out vec3 vLocalPos;
-out float vPart;
-out float vHeightFrac;
-out float vHeightMeters;
-out float vPhase;
+out vec3 vBarkParam;
+out vec2 vTubeCoord;
+out float vTreeY;
+out float vSeed;
 
 void main() {
-  float baseH = mix(18.0, 13.0, uSpecies);
-  float heightFrac = clamp(aPos.y / baseH, 0.0, 1.0);
+  float scale = aInstPosScale.w;
+  float yaw = aInstRotSeed.x;
+  float seed = aInstRotSeed.y;
 
-  vec3 scaled = vec3(aPos.x * aInstScale.y, aPos.y * aInstScale.x, aPos.z * aInstScale.y);
+  vec3 p = aLocalPos * scale;
+  float c = cos(yaw);
+  float s = sin(yaw);
 
-  float c = cos(aInstRot);
-  float s = sin(aInstRot);
-  vec3 rotPos = vec3(
-    scaled.x * c - scaled.z * s,
-    scaled.y,
-    scaled.x * s + scaled.z * c
-  );
+  vec3 rotP = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
+  vec3 rotN = normalize(vec3(c * aLocalNormal.x - s * aLocalNormal.z, aLocalNormal.y, s * aLocalNormal.x + c * aLocalNormal.z));
 
-  vec3 wp = rotPos + aInstPos + vec3(uTileOffset.x, 0.0, uTileOffset.y);
+  vec3 baseWorld = vec3(aInstPosScale.x + uTileOffset.x, aInstPosScale.y, aInstPosScale.z + uTileOffset.y);
 
-  // Kołysanie na porannym wietrze — zakotwiczone w ziemi, mocniejsze w koronach i u smukłych brzóz
-  float gustPhase = (aInstPos.x + uTileOffset.x) * 0.045 + (aInstPos.z + uTileOffset.y) * 0.032;
-  float gust = 0.65 + 0.35 * sin(uTime * 0.42 + gustPhase);
-  float swaySpeed = mix(0.85, 1.32, uSpecies);
-  float swayAmp = mix(0.28, 0.48, uSpecies) * aInstScale.x;
-  float swayCurve = heightFrac * heightFrac * (0.45 + 0.55 * heightFrac);
+  // Kołysanie koron i smukłych pni na wietrze
+  float h01 = aBarkParam.y;
+  float isFoliage = (aBarkParam.x > 0.5 && aBarkParam.x < 1.5) || (aBarkParam.x > 2.5) ? 1.0 : 0.0;
+  float birchFlex = aBarkParam.x > 1.5 ? 1.45 : 1.0;
 
-  float windX = sin(uTime * swaySpeed + aInstPhase + gustPhase * 0.5) * 0.72
-              + sin(uTime * swaySpeed * 2.13 + aInstPhase * 1.7) * 0.28;
-  float windZ = cos(uTime * swaySpeed * 0.87 + aInstPhase * 1.3 + gustPhase * 0.3) * 0.65
-              + sin(uTime * swaySpeed * 1.71 + aInstPhase * 0.9) * 0.35;
+  float phase = uTime * 1.35 + seed * 6.1 + baseWorld.x * 0.06 + baseWorld.z * 0.05;
+  float trunkBend = pow(h01, 2.2) * 0.16 * uWindStrength * birchFlex;
+  rotP.x += sin(phase) * trunkBend;
+  rotP.z += cos(phase * 0.83) * trunkBend * 0.65;
 
-  wp.x += windX * swayCurve * swayAmp * gust;
-  wp.z += windZ * swayCurve * swayAmp * 0.75 * gust;
-
-  // Drobne drżenie igliwia i przewieszających się liści brzozy
-  if (aPart > 0.5) {
-    float leafAmp = mix(0.035, 0.085, uSpecies) * gust;
-    float leafFreq = mix(2.3, 3.8, uSpecies);
-    float lf = sin(uTime * leafFreq + aInstPhase * 3.1 + aPos.x * 2.2 + aPos.z * 2.6 + aPos.y * 1.5);
-    wp.x += lf * leafAmp;
-    wp.y += cos(uTime * (leafFreq * 1.17) + aInstPhase * 2.4 + aPos.x * 3.1) * leafAmp * 0.65;
-    wp.z += sin(uTime * (leafFreq * 0.93) + aInstPhase * 1.9 + aPos.z * 2.9) * leafAmp;
+  if (isFoliage > 0.5) {
+    float flutter = sin(uTime * 3.4 + seed * 17.0 + p.x * 2.3 + p.z * 2.1) * 0.045 * uWindStrength * birchFlex;
+    rotP.x += flutter;
+    rotP.y += flutter * 0.45;
   }
 
-  vec3 invScaledN = vec3(
-    aNormal.x / max(aInstScale.y, 0.01),
-    aNormal.y / max(aInstScale.x, 0.01),
-    aNormal.z / max(aInstScale.y, 0.01)
-  );
-  vec3 worldNormal = normalize(vec3(
-    invScaledN.x * c - invScaledN.z * s,
-    invScaledN.y,
-    invScaledN.x * s + invScaledN.z * c
-  ));
-
+  vec3 wp = baseWorld + rotP;
   vWorldPos = wp;
-  vNormal = worldNormal;
-  vLocalPos = aPos;
-  vPart = aPart;
-  vHeightFrac = heightFrac;
-  vHeightMeters = scaled.y;
-  vPhase = aInstPhase;
+  vNormal = rotN;
+  vBarkParam = aBarkParam;
+  vTubeCoord = aTubeCoord;
+  vTreeY = aLocalPos.y;
+  vSeed = seed;
 
   gl_Position = uViewProj * vec4(wp, 1.0);
 }
