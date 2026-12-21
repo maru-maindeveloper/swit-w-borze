@@ -1,12 +1,3 @@
-import { CONFIG } from './config.js';
-import { vec3Normalize, vec3Cross, mat4Perspective, mat4LookAt, mat4Multiply } from './core/math3d.js';
-import { initNoise, getTerrainHeight, findScenicSpawn } from './core/noise.js';
-import { initGL, loadShaderSource, createProgram, bakeProceduralFloorTexture, createSceneFramebuffer } from './core/gl.js';
-import { createTerrainMesh, renderTerrain } from './world/terrain.js';
-import { createTreesSystem, renderTrees } from './world/trees.js';
-import { createFloraSystem, renderFlora } from './world/flora.js';
-import { createPlayerController, updatePlayerController } from './world/camera.js';
-
 async function startApp() {
   const canvas = document.getElementById('glcanvas');
   const menuEl = document.getElementById('tab-menu');
@@ -14,7 +5,15 @@ async function startApp() {
 
   initNoise(CONFIG.SEED_STRING);
 
-  const [bakeVs, bakeFs, skyVs, skyFs, terVs, terFs, treesVs, treesFs, floraVs, floraFs, postVs, postFs] = await Promise.all(Array.of(
+  const [
+    bakeVs, bakeFs,
+    skyVs, skyFs,
+    terVs, terFs,
+    treesVs, treesFs,
+    debrisVs, debrisFs,
+    floraVs, floraFs,
+    postVs, postFs
+  ] = await Promise.all(Array.of(
     loadShaderSource('bake_floor.vert'),
     loadShaderSource('bake_floor.frag'),
     loadShaderSource('sky.vert'),
@@ -23,6 +22,8 @@ async function startApp() {
     loadShaderSource('terrain.frag'),
     loadShaderSource('trees.vert'),
     loadShaderSource('trees.frag'),
+    loadShaderSource('debris.vert'),
+    loadShaderSource('debris.frag'),
     loadShaderSource('flora.vert'),
     loadShaderSource('flora.frag'),
     loadShaderSource('post.vert'),
@@ -33,6 +34,7 @@ async function startApp() {
   const skyProg = createProgram(gl, skyVs, skyFs, 'sky');
   const terProg = createProgram(gl, terVs, terFs, 'terrain');
   const treesProg = createProgram(gl, treesVs, treesFs, 'trees');
+  const debrisProg = createProgram(gl, debrisVs, debrisFs, 'debris');
   const floraProg = createProgram(gl, floraVs, floraFs, 'flora');
   const postProg = createProgram(gl, postVs, postFs, 'post');
   const fullscreenVao = gl.createVertexArray();
@@ -40,6 +42,7 @@ async function startApp() {
   const [spawnX, spawnZ] = findScenicSpawn();
   const terrainMesh = createTerrainMesh(gl);
   const treesSys = createTreesSystem(gl, spawnX, spawnZ);
+  const debrisSys = createDebrisSystem(gl, treesSys, spawnX, spawnZ);
   const floraSys = createFloraSystem(gl, treesSys);
 
   const env = {
@@ -179,6 +182,16 @@ async function startApp() {
     fogDensity: gl.getUniformLocation(treesProg, 'uFogDensity')
   };
 
+  const debrisLoc = {
+    viewProj: gl.getUniformLocation(debrisProg, 'uViewProj'),
+    tileOffset: gl.getUniformLocation(debrisProg, 'uTileOffset'),
+    canopyTex: gl.getUniformLocation(debrisProg, 'uCanopyTex'),
+    worldSize: gl.getUniformLocation(debrisProg, 'uWorldSize'),
+    camPos: gl.getUniformLocation(debrisProg, 'uCamPos'),
+    sunDir: gl.getUniformLocation(debrisProg, 'uSunDir'),
+    fogDensity: gl.getUniformLocation(debrisProg, 'uFogDensity')
+  };
+
   const floraLoc = {
     viewProj: gl.getUniformLocation(floraProg, 'uViewProj'),
     tileOffset: gl.getUniformLocation(floraProg, 'uTileOffset'),
@@ -224,10 +237,11 @@ async function startApp() {
   });
 
   window.__FOREST_DEBUG__ = {
-    mode: '3D-WebGL2-Undergrowth-GodRays',
-    stage: '2B-Complete-Golden',
+    mode: '3D-WebGL2-ForestFloorDebris-GodRays',
+    stage: '2C-ForestFloor-Debris-Complete',
     worldSizeMeters: CONFIG.WORLD_SIZE,
     treesPerTile: treesSys.treesPerTile,
+    debrisPerTile: debrisSys.debrisPerTile,
     floraPerTile: floraSys.floraPerTile,
     trianglesInScene: 0,
     fps: 60,
@@ -338,6 +352,17 @@ async function startApp() {
     gl.uniform1f(treesLoc.fogDensity, env.fogDensity);
     const treeTilesDrawn = renderTrees(gl, treesSys, treesLoc.tileOffset, player.x, player.z, camForward);
 
+    gl.useProgram(debrisProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, treesSys.canopyTex);
+    gl.uniform1i(debrisLoc.canopyTex, 0);
+    gl.uniform1f(debrisLoc.worldSize, CONFIG.WORLD_SIZE);
+    gl.uniformMatrix4fv(debrisLoc.viewProj, false, matVP);
+    gl.uniform3fv(debrisLoc.camPos, eye);
+    gl.uniform3fv(debrisLoc.sunDir, sunDir);
+    gl.uniform1f(debrisLoc.fogDensity, env.fogDensity);
+    const debrisTrisDrawn = renderDebris(gl, debrisSys, debrisLoc.tileOffset, player.x, player.z, camForward);
+
     gl.useProgram(floraProg);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, treesSys.canopyTex);
@@ -387,7 +412,7 @@ async function startApp() {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.depthMask(true);
 
-    const activeTris = terrainMesh.trianglesPerTile * 9 + treesSys.trisPerTile * treeTilesDrawn + floraTrisDrawn;
+    const activeTris = terrainMesh.trianglesPerTile * 9 + treesSys.trisPerTile * treeTilesDrawn + debrisTrisDrawn + floraTrisDrawn;
     window.__FOREST_DEBUG__.trianglesInScene = activeTris;
     window.__FOREST_DEBUG__.fps = smoothFps;
     window.__FOREST_DEBUG__.frames++;

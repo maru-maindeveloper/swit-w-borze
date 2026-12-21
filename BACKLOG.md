@@ -1,16 +1,12 @@
-# Świt w Borze — Backlog i Plan Rozwoju
+# Świt w Borze (Polski Las — Demoscene Edition) — BACKLOG
 
-## Zrealizowane
-- [x] Powiększony unikalny teren do 400×400 m (1,2 × 1,2 km w siatce 3×3) przy stałych 60 FPS
-- [x] Bezszwowe cylindryczne mapowanie 3D kory sosen i brzóz + ażurowe korony
-- [x] Tryb Latania (klawisz F), kamera "Bodycam Grzybiarza" (B), kucanie (C), zoom (PPM/Z)
-- [x] Interaktywne menu pod klawiszem Tab + poranne chmury na niebie
-- [x] **God Rays (Wolumetryczne snopy światła)** przebijające między pniami i koronami drzew
-- [x] **Większa różnorodność powierzchni ziemi + dynamiczne cienie koron**: wrzosowiska, srebrzysty chrobotek, torf, korzenie
-- [x] **Realistyczna roślinność runa 3D (Etap 2B)**: pierzaste rozety paproci, falujące kępy śmiałka pogiętego, krzewinki czarnej jagody z owocami oraz kępy wrzosu 3D
+## Zrealizowane etapy
+- (DONE) **Etap 1A + 1B**: Silnik WebGL2 (`#version 300 es`), bezszwowy teren polodowcowy 400×400 m (siatka 3×3), 5 biomów podłoża, wypalana tekstura runa `bake_floor`, poranne niebo i mgła dolinowa.
+- (DONE) **Etap 2A**: Drzewostan 3D z Hardware Instancingiem (Sosny zwyczajne z cynamonową korą u góry i Brzozy brodawkowate), dynamiczna mapa cieni koron `canopyTex`, wiatr i kolizje pni.
+- (DONE) **Etap 2B**: Roślinność runa 3D w sektorach 100×100 m (paprocie, trawy, krzewinki czarnej jagody z owocami, wrzosy), uginanie pod nogami, wolumetryczne promienie God Rays, chmury, Tryb Latania (`F`), Bodycam (`B`), kucanie (`C`) i menu `Tab`.
+- (DONE) **Etap 2C (Detale dna lasu 3D)**: Omszałe głazy narzutowe (skandynawski granit/gnejs z porostami), zwalone próchniejące pnie sosen i brzóz z kolizjami, ścięte pieńki z widocznymi słojami rocznymi i pęknięciami, rozwidlone suche gałązki oraz szyszki sosnowe ze spiralnym układem łusek.
 
-## Kolejne kroki do wdrożenia (Krok po kroku)
-- [ ] **Detale dna lasu 3D**: omszałe głazy narzutowe, zwalone próchniejące pnie, ścięte pieńki z widocznymi słojami oraz rozwidlone gałązki i szyszki
-- [ ] **Grzybobranie i mikoryza (Etap 3)**: borowiki szlachetne pod sosnami, kurki w mchu, koźlarze i muchomory przy brzozach + zbieranie i oglądanie okazu pod światło
-- [ ] **Ptaki na niebie i między koronami**: animowane sylwetki ptaków szybujących nad lasem i przelatujących między drzewami
-- [ ] **Proceduralne Audio 3D (Etap 4)**: szum wiatru w sosnach, przestrzenny śpiew ptaków 3D i dźwięk kroków zależny od podłoża (mech / igliwie / gałązka)
+## Kolejne etapy do zrobienia
+- (TODO) **Etap 3 (Grzybobranie i mikoryza 3D)**: Borowiki szlachetne pod sosnami, złociste kurki w wilgotnym mchu, koźlarze babki i muchomory czerwone przy brzozach + kucanie, podnoszenie i oglądanie okazu pod poranne światło.
+- (TODO) **Etap 3B (Ptaki 3D)**: Animowane sylwetki ptaków szybujących na porannym niebie oraz przelatujących między koronami drzew.
+- (TODO) **Etap 4 (Proceduralne Audio 3D — Web Audio API)**: Szum wiatru w koronach sosen, przestrzenny śpiew ptaków 3D, dźwięk kroków zależny od podłoża (miękki mech / igliwie / trzask suchej gałązki) oraz finalny szlif demoscene.
