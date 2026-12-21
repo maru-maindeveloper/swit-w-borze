@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const shaderFiles = [
+const shaderFiles = Array.of(
   'bake_floor.vert',
   'bake_floor.frag',
   'sky.vert',
@@ -12,13 +12,15 @@ const shaderFiles = [
   'trees.frag',
   'debris.vert',
   'debris.frag',
+  'mushrooms.vert',
+  'mushrooms.frag',
   'flora.vert',
   'flora.frag',
   'post.vert',
   'post.frag'
-];
+);
 
-const jsFiles = [
+const jsFiles = Array.of(
   'src/config.js',
   'src/core/math3d.js',
   'src/core/noise.js',
@@ -26,10 +28,11 @@ const jsFiles = [
   'src/world/terrain.js',
   'src/world/trees.js',
   'src/world/debris.js',
+  'src/world/mushrooms.js',
   'src/world/flora.js',
   'src/world/camera.js',
   'src/main.js'
-];
+);
 
 const shaders = {};
 for (const sf of shaderFiles) {
@@ -66,11 +69,17 @@ const htmlTemplate = `<!DOCTYPE html>
       display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
       background: rgba(12, 18, 13, 0.88); color: #e8f0e6; padding: 20px 24px; border-radius: 12px;
       border: 1px solid rgba(195, 220, 180, 0.25); backdrop-filter: blur(10px);
-      width: 410px; max-width: 92vw; max-height: 88vh; overflow-y: auto; z-index: 10;
+      width: 425px; max-width: 92vw; max-height: 88vh; overflow-y: auto; z-index: 10;
       box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
     }
     #tab-menu h2 { margin: 0 0 4px 0; font-size: 17px; color: #f4cb89; letter-spacing: 0.03em; }
-    .sub { font-size: 12px; color: #9ab096; margin-bottom: 12px; }
+    .sub { font-size: 12px; color: #9ab096; margin-bottom: 8px; }
+    .ver-box {
+      background: rgba(28, 42, 30, 0.72); border: 1px solid rgba(244, 203, 137, 0.28);
+      border-radius: 8px; padding: 7px 10px; margin-bottom: 12px; font-size: 11.5px; line-height: 1.42;
+    }
+    .ver-title { color: #f4cb89; font-weight: 700; margin-bottom: 2px; }
+    .ver-log { color: #c4d6bf; margin: 0; padding-left: 15px; }
     .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
     button {
       flex: 1; min-width: 140px; padding: 8px 10px; border-radius: 7px; border: 1px solid rgba(244, 203, 137, 0.35);
@@ -88,7 +97,16 @@ const htmlTemplate = `<!DOCTYPE html>
   <canvas id="glcanvas"></canvas>
   <div id="tab-menu">
     <h2>Świt w Borze — Polski Las 3D</h2>
-    <div class="sub">Ziemia Łódzka (400×400 m • Detale Dna Lasu, God Rays &amp; Runo 3D)</div>
+    <div class="sub">Ziemia Łódzka (400×400 m • Mikoryza, Detale Dna Lasu &amp; God Rays)</div>
+
+    <div class="ver-box">
+      <div class="ver-title">Wersja: Etap 3A (grzyby 3D i mikoryza)</div>
+      <ul class="ver-log">
+        <li><b>3A</b>: Borowiki i kurki pod sosnami, koźlarze i muchomory przy brzozach</li>
+        <li><b>2C</b>: Omszałe głazy narzutowe, zwalone kłody, pieńki ze słojami i szyszki</li>
+        <li><b>2B</b>: Runo 3D (paprocie, jagody, wrzosy), chmury i promienie God Rays</li>
+      </ul>
+    </div>
 
     <div class="btn-row">
       <button id="btn-fly">Tryb Latania (F): WYLACZONY</button>

@@ -11,11 +11,17 @@
       display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
       background: rgba(12, 18, 13, 0.88); color: #e8f0e6; padding: 20px 24px; border-radius: 12px;
       border: 1px solid rgba(195, 220, 180, 0.25); backdrop-filter: blur(10px);
-      width: 410px; max-width: 92vw; max-height: 88vh; overflow-y: auto; z-index: 10;
+      width: 425px; max-width: 92vw; max-height: 88vh; overflow-y: auto; z-index: 10;
       box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
     }
     #tab-menu h2 { margin: 0 0 4px 0; font-size: 17px; color: #f4cb89; letter-spacing: 0.03em; }
-    .sub { font-size: 12px; color: #9ab096; margin-bottom: 12px; }
+    .sub { font-size: 12px; color: #9ab096; margin-bottom: 8px; }
+    .ver-box {
+      background: rgba(28, 42, 30, 0.72); border: 1px solid rgba(244, 203, 137, 0.28);
+      border-radius: 8px; padding: 7px 10px; margin-bottom: 12px; font-size: 11.5px; line-height: 1.42;
+    }
+    .ver-title { color: #f4cb89; font-weight: 700; margin-bottom: 2px; }
+    .ver-log { color: #c4d6bf; margin: 0; padding-left: 15px; }
     .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
     button {
       flex: 1; min-width: 140px; padding: 8px 10px; border-radius: 7px; border: 1px solid rgba(244, 203, 137, 0.35);
@@ -33,7 +39,16 @@
   <canvas id="glcanvas"></canvas>
   <div id="tab-menu">
     <h2>Świt w Borze — Polski Las 3D</h2>
-    <div class="sub">Ziemia Łódzka (400×400 m • Detale Dna Lasu, God Rays &amp; Runo 3D)</div>
+    <div class="sub">Ziemia Łódzka (400×400 m • Mikoryza, Detale Dna Lasu &amp; God Rays)</div>
+
+    <div class="ver-box">
+      <div class="ver-title">Wersja: Etap 3A (grzyby 3D i mikoryza)</div>
+      <ul class="ver-log">
+        <li><b>3A</b>: Borowiki i kurki pod sosnami, koźlarze i muchomory przy brzozach</li>
+        <li><b>2C</b>: Omszałe głazy narzutowe, zwalone kłody, pieńki ze słojami i szyszki</li>
+        <li><b>2B</b>: Runo 3D (paprocie, jagody, wrzosy), chmury i promienie God Rays</li>
+      </ul>
+    </div>
 
     <div class="btn-row">
       <button id="btn-fly">Tryb Latania (F): WYLACZONY</button>
@@ -87,7 +102,7 @@
   <script>
 (function(){
 "use strict";
-window.__SHADERS__ = {"bake_floor.vert":"#version 300 es\nout vec2 vUv;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vUv = p;\n  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n","bake_floor.frag":"#version 300 es\nprecision highp float;\nin vec2 vUv;\nout vec4 fragColor;\n\nfloat ihash(ivec2 p, int per) {\n  ivec2 w = ivec2(p.x & (per - 1), p.y & (per - 1));\n  int n = w.x * 374761393 + w.y * 668265263;\n  n = (n ^ (n >> 13)) * 1274126177;\n  return float((n ^ (n >> 16)) & 65535) / 65535.0;\n}\n\nfloat pnoise(vec2 uv, int per) {\n  vec2 g = uv * float(per);\n  ivec2 i = ivec2(floor(g));\n  vec2 f = fract(g);\n  vec2 u = f * f * (3.0 - 2.0 * f);\n  float a = ihash(i, per);\n  float b = ihash(i + ivec2(1, 0), per);\n  float c = ihash(i + ivec2(0, 1), per);\n  float d = ihash(i + ivec2(1, 1), per);\n  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);\n}\n\nvoid main() {\n  // R: Poduszki mchu (rokietnik / bielistka)\n  float mossCushion = pnoise(vUv, 16) * 0.55 + pnoise(vUv, 32) * 0.30 + pnoise(vUv, 64) * 0.15;\n  mossCushion = smoothstep(0.25, 0.85, mossCushion);\n\n  // G: Krzyżujące się sosnowe igliwie\n  float n1 = pnoise(vec2(vUv.x * 4.0 + vUv.y, vUv.y - vUv.x * 0.5), 64);\n  float n2 = pnoise(vec2(vUv.x - vUv.y * 3.0, vUv.y * 3.0 + vUv.x), 64);\n  float needles = clamp((n1 + n2) * 0.55, 0.0, 1.0);\n\n  // B: Ziarna piaszczysto-gliniastej moreny i drobny żwirek\n  float sandGrain = pnoise(vUv, 128) * 0.65 + pnoise(vUv, 64) * 0.35;\n\n  // A: Złożona mapa mikro-wysokości do cieniowania bump 3D\n  float microH = mossCushion * 0.50 + needles * 0.30 + sandGrain * 0.20;\n  fragColor = vec4(mossCushion, needles, sandGrain, microH);\n}\n","sky.vert":"#version 300 es\nout vec2 vNdc;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vNdc = p * 2.0 - 1.0;\n  gl_Position = vec4(vNdc, 1.0, 1.0);\n}\n","sky.frag":"#version 300 es\nprecision highp float;\nin vec2 vNdc;\nout vec4 fragColor;\n\nuniform vec3 uCamForward;\nuniform vec3 uCamRight;\nuniform vec3 uCamUp;\nuniform vec2 uTanFovAspect;\nuniform vec3 uSunDir;\nuniform float uTime;\nuniform float uCloudCover;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash21(vec2 p) {\n  p = fract(p * vec2(127.1, 311.7));\n  p += dot(p, p + 34.23);\n  return fract(p.x * p.y);\n}\n\nfloat vnoise(vec2 p) {\n  vec2 i = floor(p);\n  vec2 f = fract(p);\n  vec2 u = f * f * (3.0 - 2.0 * f);\n  return mix(\n    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),\n    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),\n    u.y\n  );\n}\n\nfloat cloudFbm(vec2 p) {\n  float v = 0.0;\n  float a = 0.52;\n  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);\n  for (int i = 0; i < 5; i++) {\n    v += a * vnoise(p);\n    p = rot * p * 2.07 + vec2(13.1, 7.7);\n    a *= 0.5;\n  }\n  return v;\n}\n\nvoid main() {\n  vec3 ray = normalize(\n    uCamForward +\n    vNdc.x * uTanFovAspect.x * uCamRight +\n    vNdc.y * uTanFovAspect.y * uCamUp\n  );\n\n  float up = clamp(ray.y, -0.2, 1.0);\n  float sunDot = max(dot(ray, uSunDir), 0.0);\n  float sunElev = clamp(uSunDir.y, 0.02, 1.0);\n\n  vec3 zenithCol = mix(vec3(0.09, 0.20, 0.46), vec3(0.16, 0.36, 0.72), clamp(sunElev * 2.4, 0.0, 1.0));\n  vec3 horizonCol = mix(vec3(0.82, 0.62, 0.48), vec3(0.74, 0.74, 0.68), clamp(sunElev * 2.0, 0.0, 1.0));\n  vec3 warmGlow = vec3(1.20, 0.72, 0.34);\n\n  float hFactor = pow(1.0 - max(up, 0.0), 3.3);\n  vec3 sky = mix(zenithCol, horizonCol, hFactor);\n  sky += warmGlow * pow(sunDot, 5.0) * (0.45 + 0.55 * hFactor);\n  sky += vec3(1.65, 1.15, 0.62) * pow(sunDot, 46.0) * 0.85;\n\n  float sunDisc = smoothstep(0.99935, 0.99975, dot(ray, uSunDir));\n  sky += vec3(5.8, 4.3, 2.4) * sunDisc;\n\n  // Pierzaste i kłębiaste poranne chmury podświetlone od spodu słońcem\n  if (ray.y > 0.01 && uCloudCover > 0.01) {\n    vec2 windShift = vec2(uTime * 0.008, uTime * 0.0035);\n    vec2 cuv = (ray.xz / (ray.y + 0.16)) * 0.42 + windShift;\n    float baseN = cloudFbm(cuv);\n    float wispN = cloudFbm(cuv * 2.4 - windShift * 1.4);\n    float densityRaw = baseN * 0.72 + wispN * 0.28;\n\n    float thresh = mix(0.76, 0.32, clamp(uCloudCover, 0.0, 1.0));\n    float cloudAlpha = smoothstep(thresh, thresh + 0.26, densityRaw);\n    // Zanik chmur przy samym horyzoncie w porannym zamgleniu\n    cloudAlpha *= smoothstep(0.01, 0.16, ray.y);\n\n    float lightSample = cloudFbm(cuv + uSunDir.xz * 0.09);\n    float selfShade = clamp((densityRaw - lightSample) * 2.8 + 0.55, 0.0, 1.0);\n\n    vec3 cloudShadowCol = mix(vec3(0.36, 0.43, 0.54), vec3(0.55, 0.58, 0.65), sunElev);\n    vec3 cloudLitCol = mix(vec3(1.35, 0.86, 0.50), vec3(1.18, 1.12, 1.02), clamp(sunElev * 2.2, 0.0, 1.0));\n    vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, selfShade);\n    // Srebrzysto-złote obrzeże chmur blisko słońca\n    cloudCol += vec3(1.15, 0.78, 0.40) * pow(sunDot, 8.0) * (1.0 - cloudAlpha * 0.45);\n\n    sky = mix(sky, cloudCol, cloudAlpha * 0.88);\n  }\n\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 mistBase = mix(fogCool, fogGold, 0.22 + 0.68 * pow(sunDot, 5.0));\n  float horizonMist = clamp(uFogDensity * 0.32, 0.0, 0.75) * pow(1.0 - abs(ray.y), 8.0);\n  sky = mix(sky, mistBase, horizonMist);\n\n  if (ray.y < 0.0) {\n    sky = mix(sky, mistBase, clamp(-ray.y * 5.5, 0.0, 1.0));\n  }\n\n  vec3 mapped = pow(acesFilm(sky), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","terrain.vert":"#version 300 es\nlayout(location = 0) in vec3 aPos;\nlayout(location = 1) in vec3 aNormal;\nlayout(location = 2) in vec2 aBiome;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\n\nout vec3 vWorldPos;\nout vec3 vNormal;\nout vec2 vBiome;\n\nvoid main() {\n  vec3 wp = vec3(aPos.x + uTileOffset.x, aPos.y, aPos.z + uTileOffset.y);\n  vWorldPos = wp;\n  vNormal = aNormal;\n  vBiome = aBiome;\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","terrain.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vNormal;\nin vec2 vBiome;\nout vec4 fragColor;\n\nuniform sampler2D uFloorTex;\nuniform sampler2D uCanopyTex;\nuniform float uWorldSize;\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash21(vec2 p) {\n  p = fract(p * vec2(123.34, 456.21));\n  p += dot(p, p + 45.32);\n  return fract(p.x * p.y);\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  vec4 detailNear = texture(uFloorTex, vWorldPos.xz * 0.44);\n  vec4 detailMid = texture(uFloorTex, vWorldPos.xz * 0.095 + vec2(0.37, 0.71));\n  vec4 detailPatch = texture(uFloorTex, vWorldPos.xz * 0.021 + vec2(0.19, 0.53));\n\n  vec2 worldUv = vWorldPos.xz / uWorldSize;\n  vec4 canopyHere = texture(uCanopyTex, worldUv);\n  float overheadCrown = canopyHere.r;\n  float rootZone = canopyHere.g;\n  float birchLitterZone = canopyHere.b;\n\n  float mossPat = mix(detailNear.r, detailMid.r, 0.35);\n  float needlePat = detailNear.g;\n  float sandPat = detailNear.b;\n\n  vec3 N = normalize(vNormal);\n  float slope = 1.0 - clamp(N.y, 0.0, 1.0);\n  float moisture = vBiome.x;\n  float clearing = vBiome.y;\n\n  float sandWeight = smoothstep(0.14, 0.33, slope + (detailMid.b - 0.5) * 0.12);\n  float mossWeight = clamp(moisture * 1.12 + (mossPat - 0.44) * 0.58 - sandWeight * 1.35 - rootZone * 0.55, 0.0, 1.0);\n  float dryness = clamp(1.0 - moisture * 1.45, 0.0, 1.0);\n  float lichenWeight = dryness * (1.0 - birchLitterZone) * smoothstep(0.58, 0.80, detailPatch.r * 0.65 + detailMid.r * 0.35) * (1.0 - sandWeight);\n  float heatherPatch = smoothstep(0.46, 0.72, detailPatch.g * 0.65 + detailMid.r * 0.35);\n  float heatherWeight = smoothstep(0.24, 0.62, clearing) * clamp(1.1 - moisture * 1.1, 0.0, 1.0) * heatherPatch * (1.0 - overheadCrown * 0.8) * (1.0 - sandWeight);\n  float peatWeight = smoothstep(0.66, 0.88, moisture) * smoothstep(0.38, 0.68, 1.0 - detailMid.g) * (1.0 - sandWeight);\n\n  vec3 colPineLitter = mix(vec3(0.082, 0.050, 0.026), vec3(0.155, 0.096, 0.048), needlePat);\n  vec3 colBirchLitter = mix(vec3(0.11, 0.075, 0.035), vec3(0.24, 0.165, 0.065), detailNear.b);\n  vec3 baseLitter = mix(colPineLitter, colBirchLitter, birchLitterZone * 0.75);\n  baseLitter = mix(baseLitter, vec3(0.062, 0.038, 0.022), rootZone * 0.55);\n\n  vec3 colMoss = mix(vec3(0.035, 0.092, 0.024), vec3(0.112, 0.215, 0.050), mossPat);\n  colMoss = mix(colMoss, vec3(0.140, 0.238, 0.062), clearing * 0.45);\n  vec3 colLichen = mix(vec3(0.24, 0.26, 0.22), vec3(0.38, 0.40, 0.35), detailNear.r);\n  vec3 colHeatherStem = vec3(0.055, 0.095, 0.035);\n  vec3 colHeatherBloom = mix(vec3(0.24, 0.085, 0.21), vec3(0.38, 0.145, 0.30), detailNear.r);\n  vec3 colHeather = mix(colHeatherStem, colHeatherBloom, smoothstep(0.35, 0.72, detailNear.a));\n  vec3 colPeat = mix(vec3(0.022, 0.018, 0.015), vec3(0.048, 0.038, 0.030), detailNear.b);\n  vec3 colSandyClay = mix(vec3(0.24, 0.17, 0.10), vec3(0.39, 0.29, 0.18), sandPat);\n\n  vec3 albedo = mix(baseLitter, colMoss, mossWeight);\n  albedo = mix(albedo, colLichen, lichenWeight * 0.82);\n  albedo = mix(albedo, colHeather, heatherWeight * 0.88);\n  albedo = mix(albedo, colPeat, peatWeight * 0.85);\n  albedo = mix(albedo, colSandyClay, sandWeight);\n\n  float bumpFade = exp(-dist * 0.042);\n  float eps = 0.03;\n  float hC = detailNear.a + heatherWeight * detailNear.r * 0.35 + rootZone * needlePat * 0.45;\n  float hX = texture(uFloorTex, (vWorldPos.xz + vec2(eps, 0.0)) * 0.44).a;\n  float hZ = texture(uFloorTex, (vWorldPos.xz + vec2(0.0, eps)) * 0.44).a;\n  vec3 bump = vec3((hC - hX) * 1.9, 0.0, (hC - hZ) * 1.9) * bumpFade;\n  N = normalize(N + bump);\n\n  vec2 sunProj = uSunDir.xz / max(uSunDir.y, 0.11);\n  float crownHitLow = texture(uCanopyTex, (vWorldPos.xz + sunProj * 9.5) / uWorldSize).r;\n  float crownHitHigh = texture(uCanopyTex, (vWorldPos.xz + sunProj * 14.5) / uWorldSize).r;\n  float trunkHit = texture(uCanopyTex, (vWorldPos.xz + sunProj * 2.0) / uWorldSize).g;\n  float dappleNoise = detailMid.g * 0.35 + 0.65;\n  float canopyShadow = 1.0 - clamp((crownHitLow * 0.52 + crownHitHigh * 0.58) * dappleNoise + trunkHit * 0.75, 0.0, 0.86);\n\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  float horizonShadow = smoothstep(-0.04, 0.16, dot(normalize(vNormal), uSunDir)) * canopyShadow;\n  vec3 sunRadiance = vec3(2.65, 1.78, 0.94) * horizonShadow;\n  vec3 skyAmbient = mix(vec3(0.052, 0.064, 0.054), vec3(0.115, 0.168, 0.25), N.y * 0.5 + 0.5);\n  float ao = mix(0.68, 1.0, detailNear.a) * (1.0 - overheadCrown * 0.32 - rootZone * 0.24);\n\n  vec3 color = albedo * (sunRadiance * NdotL + skyAmbient * ao);\n\n  vec3 H = normalize(uSunDir + V);\n  float wetSurface = max(mossWeight, peatWeight * 1.3);\n  float wetSpec = pow(max(dot(N, H), 0.0), 46.0) * (0.16 + 0.52 * wetSurface) * horizonShadow;\n  vec2 dewCell = floor(vWorldPos.xz * 26.0);\n  float dewSparkle = step(0.964, hash21(dewCell)) * pow(max(dot(N, H), 0.0), 140.0) * (mossWeight + heatherWeight * 0.6) * exp(-dist * 0.09);\n  color += vec3(1.85, 1.58, 1.15) * (wetSpec * 0.26 + dewSparkle * 2.5 * horizonShadow);\n\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);\n  float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","trees.vert":"#version 300 es\nlayout(location = 0) in vec3 aLocalPos;\nlayout(location = 1) in vec3 aLocalNormal;\nlayout(location = 2) in vec3 aBarkParam;\nlayout(location = 3) in vec2 aTubeCoord;\nlayout(location = 4) in vec4 aInstPosScale;\nlayout(location = 5) in vec2 aInstRotSeed;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\nuniform float uTime;\nuniform float uWindStrength;\n\nout vec3 vWorldPos;\nout vec3 vNormal;\nout vec3 vBarkParam;\nout vec2 vTubeCoord;\nout float vTreeY;\nout float vSeed;\n\nvoid main() {\n  float scale = aInstPosScale.w;\n  float yaw = aInstRotSeed.x;\n  float seed = aInstRotSeed.y;\n\n  vec3 p = aLocalPos * scale;\n  float c = cos(yaw);\n  float s = sin(yaw);\n\n  vec3 rotP = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);\n  vec3 rotN = normalize(vec3(c * aLocalNormal.x - s * aLocalNormal.z, aLocalNormal.y, s * aLocalNormal.x + c * aLocalNormal.z));\n\n  vec3 baseWorld = vec3(aInstPosScale.x + uTileOffset.x, aInstPosScale.y, aInstPosScale.z + uTileOffset.y);\n\n  // Kołysanie koron i smukłych pni na wietrze\n  float h01 = aBarkParam.y;\n  float isFoliage = (aBarkParam.x > 0.5 && aBarkParam.x < 1.5) || (aBarkParam.x > 2.5) ? 1.0 : 0.0;\n  float birchFlex = aBarkParam.x > 1.5 ? 1.45 : 1.0;\n\n  float phase = uTime * 1.35 + seed * 6.1 + baseWorld.x * 0.06 + baseWorld.z * 0.05;\n  float trunkBend = pow(h01, 2.2) * 0.16 * uWindStrength * birchFlex;\n  rotP.x += sin(phase) * trunkBend;\n  rotP.z += cos(phase * 0.83) * trunkBend * 0.65;\n\n  if (isFoliage > 0.5) {\n    float flutter = sin(uTime * 3.4 + seed * 17.0 + p.x * 2.3 + p.z * 2.1) * 0.045 * uWindStrength * birchFlex;\n    rotP.x += flutter;\n    rotP.y += flutter * 0.45;\n  }\n\n  vec3 wp = baseWorld + rotP;\n  vWorldPos = wp;\n  vNormal = rotN;\n  vBarkParam = aBarkParam;\n  vTubeCoord = aTubeCoord;\n  vTreeY = aLocalPos.y;\n  vSeed = seed;\n\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","trees.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vNormal;\nin vec3 vBarkParam;\nin vec2 vTubeCoord;\nin float vTreeY;\nin float vSeed;\n\nout vec4 fragColor;\n\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash31(vec3 p) {\n  p = fract(p * vec3(127.1, 311.7, 74.7));\n  p += dot(p, p.yzx + 19.19);\n  return fract((p.x + p.y) * p.z);\n}\n\n// Bezszwowy szum 3D używany na cylindrze pnia (zero szwów UV!)\nfloat noise3(vec3 p) {\n  vec3 i = floor(p);\n  vec3 f = fract(p);\n  vec3 u = f * f * (3.0 - 2.0 * f);\n  return mix(\n    mix(\n      mix(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), u.x),\n      mix(hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)), u.x),\n      u.y\n    ),\n    mix(\n      mix(hash31(i + vec3(0.0, 0.0, 1.0)), hash31(i + vec3(1.0, 0.0, 1.0)), u.x),\n      mix(hash31(i + vec3(0.0, 1.0, 1.0)), hash31(i + vec3(1.0, 1.0, 1.0)), u.x),\n      u.y\n    ),\n    u.z\n  );\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  vec3 N = normalize(vNormal);\n  if (!gl_FrontFacing) N = -N;\n\n  float part = vBarkParam.x;\n  float h01 = clamp(vBarkParam.y, 0.0, 1.0);\n  float paramZ = vBarkParam.z;\n\n  vec3 albedo = vec3(0.2);\n  float ao = 1.0;\n  float subsurface = 0.0;\n\n  if (part < 0.5) {\n    // === KORA SOSNY ZWYCZAJNEJ (bezszwowe mapowanie 3D wokół pnia) ===\n    vec2 cs = normalize(vTubeCoord + vec2(0.00001));\n    float rad = max(paramZ, 0.06);\n    float circum = rad * 18.0;\n\n    // Dolna partia: głębokie pionowe bruzdy i grube ciemnoszaro-brunatne płyty\n    vec3 cylLow = vec3(cs.x * circum, vTreeY * 1.45, cs.y * circum) + vec3(vSeed * 3.7);\n    float ridge1 = abs(noise3(cylLow) * 2.0 - 1.0);\n    float ridge2 = abs(noise3(cylLow * 2.3 + vec3(5.2, 1.1, 3.4)) * 2.0 - 1.0);\n    float fissure = smoothstep(0.08, 0.52, ridge1 * 0.72 + ridge2 * 0.28);\n\n    vec3 lowCrevice = vec3(0.024, 0.017, 0.014);\n    vec3 lowPlate = mix(vec3(0.088, 0.064, 0.050), vec3(0.145, 0.105, 0.082), ridge2);\n    vec3 lowerBark = mix(lowCrevice, lowPlate, fissure);\n\n    // Górna partia (>42% wys.): cynamonowo-rdzawa, papierowo łuszcząca się kora sosny\n    vec3 cylHigh = vec3(cs.x * circum * 0.85, vTreeY * 3.1, cs.y * circum * 0.85) + vec3(vSeed * 9.1);\n    float flake = noise3(cylHigh) * 0.65 + noise3(cylHigh * 2.6) * 0.35;\n    float peelEdge = smoothstep(0.32, 0.42, flake) - smoothstep(0.42, 0.50, flake);\n    vec3 highBark = mix(vec3(0.42, 0.17, 0.065), vec3(0.68, 0.32, 0.115), smoothstep(0.25, 0.78, flake));\n    highBark = mix(highBark, vec3(0.22, 0.09, 0.035), peelEdge * 0.65);\n\n    float upperMask = smoothstep(0.36, 0.66, h01);\n    albedo = mix(lowerBark, highBark, upperMask);\n\n    // Zielony mech podchodzący od mchu na korzenie sosny\n    float rootMoss = (1.0 - smoothstep(0.0, 0.11, h01)) * smoothstep(0.35, 0.72, noise3(cylLow * 1.6));\n    albedo = mix(albedo, vec3(0.055, 0.135, 0.032), rootMoss * 0.82);\n\n    // Subtelne odchylenie normalnej w bruzdach kory (zanika z dystansem)\n    float bumpFade = exp(-dist * 0.04);\n    vec3 tangent = normalize(cross(vec3(0.0, 1.0, 0.0), N) + vec3(0.0001));\n    N = normalize(N + tangent * (ridge1 - 0.5) * 0.55 * bumpFade);\n    ao = mix(0.62, 1.0, fissure * 0.6 + 0.4);\n\n  } else if (part > 1.5 && part < 2.5) {\n    // === KORA BRZOZY BRODAWKOWATEJ (kredowobiała z przetchlinkami + czarna spękana nasada) ===\n    vec2 cs = normalize(vTubeCoord + vec2(0.00001));\n    float rad = max(paramZ, 0.05);\n    float circum = rad * 22.0;\n\n    // Poziome ciemne przetchlinki (rozciągnięte w poziomie, ściśnięte w pionie!)\n    vec3 lentCoord = vec3(cs.x * circum * 0.55, vTreeY * 14.5, cs.y * circum * 0.55) + vec3(vSeed * 5.3);\n    float lenticel = smoothstep(0.73, 0.86, noise3(lentCoord));\n    float greyBand = noise3(vec3(0.0, vTreeY * 3.8, vSeed * 2.1));\n\n    vec3 whiteBark = mix(vec3(0.78, 0.77, 0.73), vec3(0.90, 0.89, 0.86), greyBand);\n    whiteBark = mix(whiteBark, vec3(0.09, 0.08, 0.075), lenticel * 0.88);\n\n    // Spękana czarno-szara kora u podstawy pnia brzozy (0 - 1.3m)\n    vec3 baseCoord = vec3(cs.x * circum * 1.2, vTreeY * 2.2, cs.y * circum * 1.2) + vec3(vSeed);\n    float baseCrack = noise3(baseCoord);\n    float darkBaseMask = 1.0 - smoothstep(0.04, 0.16 + baseCrack * 0.07, h01);\n    vec3 darkBase = mix(vec3(0.035, 0.033, 0.032), vec3(0.13, 0.12, 0.11), smoothstep(0.35, 0.75, baseCrack));\n\n    albedo = mix(whiteBark, darkBase, darkBaseMask);\n    ao = mix(0.72, 1.0, 1.0 - darkBaseMask * 0.35);\n\n  } else {\n    // === AŻUROWE KORONY: IGLIWIE SOSNY (part=1) ORAZ LIŚCIE BRZOZY (part=3) ===\n    bool isBirch = part > 2.5;\n    float freq = isBirch ? 4.8 : 6.2;\n    float tuft = noise3(vWorldPos * freq + vec3(vSeed)) * 0.65 + noise3(vWorldPos * freq * 2.3) * 0.35;\n\n    // Ażurowe prześwity na brzegach kęp liści/igieł (niebo i światło prześwitują przez korony!)\n    float edgeMask = vTubeCoord.x;\n    if (tuft + edgeMask * 0.52 < 0.54) {\n      discard;\n    }\n\n    if (!isBirch) {\n      // Chłodno-oliwkowa głęboka zieleń sosny zwyczajnej\n      albedo = mix(vec3(0.032, 0.078, 0.034), vec3(0.085, 0.165, 0.058), tuft);\n      subsurface = 0.42;\n    } else {\n      // Świetlista, lekko złocisto-zielona korona sierpniowej brzozy\n      albedo = mix(vec3(0.075, 0.165, 0.042), vec3(0.195, 0.310, 0.072), tuft);\n      subsurface = 0.78;\n    }\n    ao = clamp(paramZ, 0.32, 1.0);\n  }\n\n  // Oświetlenie kierunkowe + rozpraszanie pod słońce w liściach/igliwiu + światło nieba\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  float wrapDiff = max((dot(N, uSunDir) + 0.30) / 1.30, 0.0);\n  float sunFactor = subsurface > 0.01 ? mix(NdotL, wrapDiff, 0.55) : NdotL;\n\n  vec3 sunRadiance = vec3(2.55, 1.72, 0.92);\n  vec3 skyAmbient = mix(vec3(0.050, 0.062, 0.052), vec3(0.115, 0.165, 0.245), N.y * 0.5 + 0.5);\n\n  vec3 color = albedo * (sunRadiance * sunFactor * (0.45 + 0.55 * ao) + skyAmbient * ao);\n\n  if (subsurface > 0.01) {\n    float backLit = pow(max(dot(-V, uSunDir), 0.0), 3.2) * subsurface * ao;\n    color += albedo * vec3(3.1, 2.2, 0.95) * backLit;\n  }\n\n  // Identyczna mgła dolinowa jak w terrain.frag\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);\n  float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","debris.vert":"#version 300 es\nlayout(location = 0) in vec3 aDebrisPos;\nlayout(location = 1) in vec3 aDebrisNormal;\nlayout(location = 2) in vec3 aDebrisUvPart;\nlayout(location = 3) in vec4 aDebrisInstPosScale;\nlayout(location = 4) in vec4 aDebrisInstRotMeta;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\nuniform vec3 uCamPos;\n\nout vec3 vWorldPos;\nout vec3 vLocalPos;\nout vec3 vNormal;\nout vec3 vUvPart;\nout float vKind;\nout float vSeed;\n\nvoid main() {\n  vec3 baseWorld = vec3(\n    aDebrisInstPosScale.x + uTileOffset.x,\n    aDebrisInstPosScale.y,\n    aDebrisInstPosScale.z + uTileOffset.y\n  );\n\n  float scale = aDebrisInstPosScale.w;\n  float yaw = aDebrisInstRotMeta.x;\n  float tilt = aDebrisInstRotMeta.y;\n  float kind = aDebrisInstRotMeta.z;\n  float seed = aDebrisInstRotMeta.w;\n\n  float dist = distance(uCamPos, baseWorld);\n  float maxRange = kind < 2.5 ? 210.0 : 54.0;\n  float distFade = smoothstep(maxRange, maxRange - (kind < 2.5 ? 32.0 : 12.0), dist);\n  float finalScale = scale * distFade;\n\n  if (finalScale <= 0.001) {\n    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n    return;\n  }\n\n  vec3 lp = aDebrisPos;\n  vec3 ln = aDebrisNormal;\n\n  // Morfowanie ksztaltu glazu narzutowego per instancja (unikalne bryly polodowcowe)\n  if (kind < 0.5) {\n    float sx = 1.0 + 0.24 * sin(seed * 3.17);\n    float sy = 0.86 + 0.22 * cos(seed * 5.11);\n    float sz = 1.0 + 0.24 * cos(seed * 2.43);\n    float warp = 1.0 + 0.13 * sin(lp.x * 4.3 + seed * 1.9) * cos(lp.z * 3.8 - seed * 2.7);\n    lp = vec3(lp.x * sx, lp.y * sy, lp.z * sz) * warp;\n    ln = normalize(vec3(ln.x / sx, ln.y / sy, ln.z / sz));\n  }\n\n  vec3 p = lp * finalScale;\n\n  // Pochylenie wzdluzne (dopasowanie klod i glazow do stoku moreny)\n  float ct = cos(tilt);\n  float st = sin(tilt);\n  vec3 tiltP = vec3(p.x * ct - p.y * st, p.x * st + p.y * ct, p.z);\n  vec3 tiltN = vec3(ln.x * ct - ln.y * st, ln.x * st + ln.y * ct, ln.z);\n\n  // Obrot wokol osi Y\n  float cy = cos(yaw);\n  float syw = sin(yaw);\n  vec3 rotP = vec3(cy * tiltP.x - syw * tiltP.z, tiltP.y, syw * tiltP.x + cy * tiltP.z);\n  vec3 rotN = normalize(vec3(cy * tiltN.x - syw * tiltN.z, tiltN.y, syw * tiltN.x + cy * tiltN.z));\n\n  vec3 wp = baseWorld + rotP;\n  vWorldPos = wp;\n  vLocalPos = aDebrisPos;\n  vNormal = rotN;\n  vUvPart = aDebrisUvPart;\n  vKind = kind;\n  vSeed = seed;\n\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","debris.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vLocalPos;\nin vec3 vNormal;\nin vec3 vUvPart;\nin float vKind;\nin float vSeed;\n\nout vec4 fragColor;\n\nuniform sampler2D uCanopyTex;\nuniform float uWorldSize;\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash31(vec3 p) {\n  p = fract(p * vec3(127.1, 311.7, 74.7));\n  p += dot(p, p.yzx + 19.19);\n  return fract((p.x + p.y) * p.z);\n}\n\nfloat noise3(vec3 p) {\n  vec3 i = floor(p);\n  vec3 f = fract(p);\n  vec3 u = f * f * (3.0 - 2.0 * f);\n  return mix(\n    mix(\n      mix(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), u.x),\n      mix(hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)), u.x),\n      u.y\n    ),\n    mix(\n      mix(hash31(i + vec3(0.0, 0.0, 1.0)), hash31(i + vec3(1.0, 0.0, 1.0)), u.x),\n      mix(hash31(i + vec3(0.0, 1.0, 1.0)), hash31(i + vec3(1.0, 1.0, 1.0)), u.x),\n      u.y\n    ),\n    u.z\n  );\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  vec3 N = normalize(vNormal);\n  if (!gl_FrontFacing) N = -N;\n\n  float u = vUvPart.x;\n  float v = vUvPart.y;\n  float subPart = vUvPart.z;\n  float bumpFade = exp(-dist * 0.045);\n\n  vec3 albedo = vec3(0.15);\n  float ao = 1.0;\n  float specPower = 36.0;\n  float specStrength = 0.12;\n\n  if (vKind < 0.5) {\n    // === 0: OMSZALY GLAZ NARZUTOWY (skandynawski granit / gnejs z porostami i czapa mchu) ===\n    vec3 sp = vLocalPos * 6.5 + vec3(vSeed * 2.3);\n    float grainFine = noise3(sp * 3.8);\n    float grainMid = noise3(sp * 1.4);\n    float gneissVein = smoothstep(0.46, 0.54, sin(vLocalPos.x * 9.0 + vLocalPos.y * 5.0 + grainMid * 3.5 + vSeed));\n\n    float pinkTint = fract(vSeed * 0.37);\n    vec3 graniteBase = mix(vec3(0.19, 0.185, 0.18), vec3(0.27, 0.21, 0.185), pinkTint);\n    graniteBase = mix(graniteBase * 0.62, graniteBase * 1.32, grainFine);\n    graniteBase = mix(graniteBase, vec3(0.36, 0.34, 0.31), gneissVein * 0.35);\n\n    // Rozetki porostow naskalnych (szaro-oliwkowe)\n    float lichenNoise = noise3(sp * 1.9 + vec3(7.1));\n    float lichenMask = smoothstep(0.60, 0.76, lichenNoise) * smoothstep(-0.1, 0.55, N.y);\n    albedo = mix(graniteBase, vec3(0.24, 0.27, 0.20), lichenMask * 0.75);\n\n    // Gruba aksamitna czapa mchu od gory i wilgotnej nasady glazu\n    float mossNoise = noise3(vWorldPos * 4.2 + vec3(vSeed));\n    float topMoss = smoothstep(0.30, 0.72, N.y + (mossNoise - 0.5) * 0.42);\n    float baseMoss = (1.0 - smoothstep(-0.08, 0.22, vLocalPos.y)) * smoothstep(0.32, 0.68, mossNoise);\n    float mossMask = clamp(max(topMoss, baseMoss * 0.85), 0.0, 1.0);\n\n    vec3 mossCol = mix(vec3(0.036, 0.095, 0.024), vec3(0.105, 0.210, 0.046), mossNoise);\n    albedo = mix(albedo, mossCol, mossMask);\n\n    vec3 bumpVec = vec3(grainFine - 0.5, (mossNoise - 0.5) * 0.6, grainMid - 0.5) * 0.42 * bumpFade;\n    N = normalize(N + bumpVec);\n    ao = mix(0.55, 1.0, smoothstep(-0.15, 0.35, vLocalPos.y)) * (0.82 + 0.18 * grainMid);\n    specStrength = mix(0.22, 0.34, mossMask);\n    specPower = mix(28.0, 56.0, grainFine);\n\n  } else if (vKind < 1.5) {\n    // === 1: ZWALONY PROCHNIEJACY PIEN (sosna lub brzoza + pas mchu na grzbiecie) ===\n    bool isBirchLog = fract(vSeed * 0.413) > 0.64;\n\n    if (subPart > 0.5) {\n      // Przelamany, spruchnialy koniec klody ze slojami\n      float r = clamp(v, 0.0, 1.0);\n      float ringWobble = noise3(vLocalPos * 9.0 + vec3(vSeed)) * 0.08;\n      float rings = sin((r + ringWobble) * 44.0) * 0.5 + 0.5;\n      vec3 rotWood = mix(vec3(0.13, 0.075, 0.035), vec3(0.26, 0.165, 0.082), rings);\n      float heartRot = 1.0 - smoothstep(0.0, 0.38, r);\n      albedo = mix(rotWood, vec3(0.065, 0.035, 0.018), heartRot * 0.65);\n      ao = 0.72;\n    } else {\n      vec3 barkCoord = vec3(vLocalPos.x * 2.2, u * 10.0, v * 10.0) + vec3(vSeed * 3.1);\n      float barkN = noise3(barkCoord);\n      float crack = smoothstep(0.22, 0.68, abs(noise3(barkCoord * 2.1) * 2.0 - 1.0));\n\n      if (isBirchLog) {\n        float lent = smoothstep(0.72, 0.86, noise3(vec3(vLocalPos.x * 13.0, u * 4.5, vSeed)));\n        vec3 bCol = mix(vec3(0.62, 0.60, 0.55), vec3(0.78, 0.76, 0.71), barkN);\n        bCol = mix(bCol, vec3(0.07, 0.065, 0.06), lent * 0.88);\n        float peel = smoothstep(0.64, 0.76, noise3(barkCoord * 0.85 + vec3(4.2)));\n        albedo = mix(bCol, vec3(0.14, 0.085, 0.045), peel * 0.85);\n      } else {\n        vec3 darkBark = mix(vec3(0.032, 0.022, 0.016), vec3(0.125, 0.085, 0.058), crack);\n        float rotPatch = smoothstep(0.58, 0.78, barkN);\n        albedo = mix(darkBark, vec3(0.18, 0.095, 0.042), rotPatch * 0.55);\n      }\n\n      // Gruby kobierzec lesnego mchu wzdluz gornej powierzchni lezacego pnia\n      float mossN = noise3(vWorldPos * 4.6 + vec3(vSeed));\n      float logMoss = smoothstep(0.34, 0.74, N.y + (mossN - 0.5) * 0.45);\n      vec3 mossCol = mix(vec3(0.038, 0.102, 0.026), vec3(0.112, 0.220, 0.048), mossN);\n      albedo = mix(albedo, mossCol, logMoss * 0.92);\n\n      N = normalize(N + vec3(0.0, (crack - 0.5) * 0.35, (barkN - 0.5) * 0.35) * bumpFade);\n      ao = mix(0.48, 1.0, N.y * 0.5 + 0.5);\n      specStrength = mix(0.10, 0.30, logMoss);\n    }\n\n  } else if (vKind < 2.5) {\n    // === 2: SCIETY LUB ZLAMANY PIENIEK ZE SLOJAMI ROCZNYMI I MCHEM U NASADY ===\n    if (subPart > 0.5) {\n      float r = clamp(v, 0.0, 1.0);\n      float angle = u * 6.2831853;\n      float wobble = noise3(vec3(cos(angle) * 2.2, sin(angle) * 2.2, vSeed)) * 0.055;\n      float rw = max(0.0, r + wobble);\n\n      float ringWave = sin(rw * 68.0);\n      float lateWood = smoothstep(-0.2, 0.75, ringWave);\n\n      vec3 sapWood = mix(vec3(0.46, 0.34, 0.19), vec3(0.30, 0.20, 0.10), lateWood);\n      vec3 heartWood = mix(vec3(0.32, 0.19, 0.095), vec3(0.19, 0.105, 0.048), lateWood);\n      float heartMask = 1.0 - smoothstep(0.42, 0.62, rw);\n      vec3 woodCol = mix(sapWood, heartWood, heartMask);\n\n      float radialCrack = smoothstep(0.94, 0.995, cos(angle * 3.0 + vSeed * 4.0 + rw * 2.5)) * smoothstep(0.12, 0.5, rw);\n      woodCol = mix(woodCol, vec3(0.035, 0.022, 0.014), radialCrack * 0.85);\n\n      float weatherAge = fract(vSeed * 0.61);\n      woodCol = mix(woodCol, vec3(0.24, 0.22, 0.19), weatherAge * 0.42);\n\n      float barkRim = smoothstep(0.88, 0.96, r);\n      albedo = mix(woodCol, vec3(0.075, 0.052, 0.036), barkRim);\n\n      N = normalize(N + vec3(cos(angle), 0.0, sin(angle)) * ringWave * 0.18 * bumpFade);\n      ao = mix(0.82, 0.98, r);\n      specStrength = 0.16;\n    } else {\n      vec3 cyl = vec3(cos(u * 6.28318) * 3.2, v * 4.2, sin(u * 6.28318) * 3.2) + vec3(vSeed);\n      float ridge = abs(noise3(cyl * 1.8) * 2.0 - 1.0);\n      vec3 bark = mix(vec3(0.030, 0.020, 0.015), vec3(0.135, 0.095, 0.068), smoothstep(0.12, 0.62, ridge));\n\n      float mossBase = (1.0 - smoothstep(0.05, 0.58, v)) * smoothstep(0.32, 0.70, noise3(cyl * 2.1));\n      albedo = mix(bark, vec3(0.048, 0.135, 0.030), mossBase * 0.88);\n      ao = mix(0.52, 0.96, v);\n    }\n\n  } else if (vKind < 3.5) {\n    // === 3: ROZWIDLONA SUCHA GALAZKA NA IGLIWIU ===\n    float n = noise3(vLocalPos * 18.0 + vec3(vSeed));\n    vec3 dryBark = mix(vec3(0.095, 0.068, 0.045), vec3(0.21, 0.165, 0.12), n);\n    float greyLichen = smoothstep(0.58, 0.82, noise3(vLocalPos * 9.0 + vec3(vSeed * 2.0)));\n    albedo = mix(dryBark, vec3(0.28, 0.27, 0.23), greyLichen * 0.55);\n    ao = mix(0.65, 1.0, N.y * 0.5 + 0.5);\n    specStrength = 0.08;\n\n  } else {\n    // === 4: SZYSZKA SOSNOWA (spiralny uklad lusek Fibonacciego 3D) ===\n    float angle = atan(vLocalPos.z, vLocalPos.x);\n    float h = clamp(v, 0.0, 1.0);\n    float sA = sin(angle * 5.0 + h * 22.0);\n    float sB = sin(angle * 8.0 - h * 22.0);\n    float scaleCell = sA * sB;\n    float scaleTip = smoothstep(-0.15, 0.65, scaleCell);\n    float crevice = 1.0 - smoothstep(-0.65, -0.05, scaleCell);\n\n    vec3 deepInside = vec3(0.028, 0.016, 0.009);\n    vec3 scaleBody = vec3(0.155, 0.088, 0.042);\n    vec3 umboTip = vec3(0.29, 0.185, 0.095);\n\n    albedo = mix(scaleBody, umboTip, scaleTip * 0.85);\n    albedo = mix(albedo, deepInside, crevice * 0.88);\n\n    vec3 radialOut = normalize(vec3(vLocalPos.x, 0.25, vLocalPos.z) + vec3(0.0001));\n    N = normalize(N + radialOut * (scaleCell * 0.45) * bumpFade);\n    ao = mix(0.45, 1.0, 1.0 - crevice * 0.65);\n    specStrength = 0.18;\n  }\n\n  // Cienie od koron i pni z tekstury uCanopyTex (spojne z runem i terenem)\n  vec2 sunProj = uSunDir.xz / max(uSunDir.y, 0.11);\n  float crownHitLow = texture(uCanopyTex, (vWorldPos.xz + sunProj * 9.5) / uWorldSize).r;\n  float crownHitHigh = texture(uCanopyTex, (vWorldPos.xz + sunProj * 14.5) / uWorldSize).r;\n  float trunkHit = texture(uCanopyTex, (vWorldPos.xz + sunProj * 2.0) / uWorldSize).g;\n  float canopyShadow = 1.0 - clamp(crownHitLow * 0.50 + crownHitHigh * 0.55 + trunkHit * 0.74, 0.0, 0.86);\n\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  vec3 sunRadiance = vec3(2.65, 1.78, 0.94) * canopyShadow;\n  vec3 skyAmbient = mix(vec3(0.050, 0.064, 0.052), vec3(0.115, 0.168, 0.25), N.y * 0.5 + 0.5);\n\n  vec3 color = albedo * (sunRadiance * NdotL * (0.45 + 0.55 * ao) + skyAmbient * ao);\n\n  vec3 H = normalize(uSunDir + V);\n  float spec = pow(max(dot(N, H), 0.0), specPower) * specStrength * canopyShadow * exp(-dist * 0.04);\n  color += vec3(1.65, 1.40, 1.02) * spec * 0.35;\n\n  // Identyczna poranna mgla dolinowa jak w terrain.frag i flora.frag\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);\n  float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","flora.vert":"#version 300 es\nlayout(location = 0) in vec3 aFloraPos;\nlayout(location = 1) in vec3 aFloraNormal;\nlayout(location = 2) in vec2 aFloraUv;\nlayout(location = 3) in vec4 aFloraInstPosScale;\nlayout(location = 4) in vec3 aFloraInstMeta;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\nuniform vec3 uCamPos;\nuniform float uTime;\nuniform float uWindStrength;\nuniform float uFloraDensity;\n\nout vec3 vWorldPos;\nout vec3 vNormal;\nout vec2 vUv;\nout float vSpecies;\nout float vSeed;\n\nvoid main() {\n  vec3 baseWorld = vec3(\n    aFloraInstPosScale.x + uTileOffset.x,\n    aFloraInstPosScale.y,\n    aFloraInstPosScale.z + uTileOffset.y\n  );\n\n  float yaw = aFloraInstMeta.x;\n  float species = aFloraInstMeta.y;\n  float seed = aFloraInstMeta.z;\n\n  float dist = distance(uCamPos, baseWorld);\n  float maxRange = species < 0.5 ? 96.0 : 84.0;\n  float distScale = smoothstep(maxRange, maxRange - 24.0, dist);\n  float densityGate = step(fract(seed * 0.1731), clamp(uFloraDensity, 0.0, 1.0));\n  float lushScale = mix(0.82, 1.16, clamp(uFloraDensity, 0.0, 1.4) / 1.4);\n  float finalScale = aFloraInstPosScale.w * distScale * densityGate * lushScale;\n\n  if (finalScale <= 0.002) {\n    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n    return;\n  }\n\n  vec3 p = aFloraPos * finalScale;\n  float c = cos(yaw);\n  float s = sin(yaw);\n  vec3 rotP = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);\n  vec3 rotN = normalize(vec3(\n    c * aFloraNormal.x - s * aFloraNormal.z,\n    aFloraNormal.y,\n    s * aFloraNormal.x + c * aFloraNormal.z\n  ));\n\n  float tipFactor = aFloraUv.y * aFloraUv.y;\n\n  float wavePhase = uTime * 1.9 + baseWorld.x * 0.22 + baseWorld.z * 0.17 + seed * 3.1;\n  float flex = (species > 0.5 && species < 1.5) ? 0.075 : (species < 0.5 ? 0.055 : 0.024);\n  float gust = sin(wavePhase) + 0.45 * sin(wavePhase * 2.3 + aFloraPos.x * 4.0);\n  rotP.x += gust * flex * tipFactor * uWindStrength;\n  rotP.z += cos(wavePhase * 0.87) * flex * 0.7 * tipFactor * uWindStrength;\n\n  vec2 away = baseWorld.xz + rotP.xz - uCamPos.xz;\n  float dFeet = length(away);\n  float verticalProx = 1.0 - smoothstep(0.4, 2.3, abs((uCamPos.y - 1.2) - baseWorld.y));\n  if (dFeet < 0.85 && dFeet > 0.001 && verticalProx > 0.01) {\n    float push = (1.0 - dFeet / 0.85) * verticalProx * tipFactor * 0.28;\n    vec2 pushDir = away / dFeet;\n    rotP.x += pushDir.x * push;\n    rotP.z += pushDir.y * push;\n    rotP.y -= push * 0.35;\n  }\n\n  vec3 wp = baseWorld + rotP;\n  vWorldPos = wp;\n  vNormal = rotN;\n  vUv = aFloraUv;\n  vSpecies = species;\n  vSeed = seed;\n\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","flora.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vNormal;\nin vec2 vUv;\nin float vSpecies;\nin float vSeed;\n\nout vec4 fragColor;\n\nuniform sampler2D uCanopyTex;\nuniform float uWorldSize;\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash21(vec2 p) {\n  p = fract(p * vec2(127.1, 311.7));\n  p += dot(p, p + 41.23);\n  return fract(p.x * p.y);\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  vec3 N = normalize(vNormal);\n  if (!gl_FrontFacing) N = -N;\n\n  float u = vUv.x;\n  float v = clamp(vUv.y, 0.0, 1.0);\n  float absU = abs(u);\n\n  vec3 albedo = vec3(0.08, 0.18, 0.04);\n  float subsurface = 0.55;\n  float specMask = 0.25;\n  float ao = mix(0.42, 1.0, smoothstep(0.0, 0.65, v));\n\n  if (vSpecies < 0.5) {\n    float frondEnv = sin(pow(v, 0.68) * 3.07) * 0.96 + 0.04;\n    if (absU > frondEnv) discard;\n\n    float rachisWidth = mix(0.068, 0.016, v);\n    if (absU < rachisWidth) {\n      albedo = mix(vec3(0.055, 0.085, 0.025), vec3(0.115, 0.195, 0.045), v);\n      subsurface = 0.25;\n    } else {\n      float sideShift = u > 0.0 ? 0.0 : 0.35;\n      float pinnaFreq = 16.5;\n      float pinnaCoord = v * pinnaFreq - absU * 1.45 + sideShift;\n      float pinnaId = floor(pinnaCoord);\n      float pinnaLocal = fract(pinnaCoord) - 0.5;\n\n      float alongPinna = clamp((absU - rachisWidth) / max(frondEnv - rachisWidth, 0.04), 0.0, 1.0);\n      float lobe = sin(alongPinna * 24.0) * 0.055 * (1.0 - alongPinna * 0.5);\n      float halfWidth = 0.43 * (1.0 - pow(alongPinna, 1.65)) + lobe;\n\n      if (abs(pinnaLocal) > halfWidth) discard;\n\n      float vein = 1.0 - smoothstep(0.0, 0.11, abs(pinnaLocal));\n      float ageTint = fract(vSeed * 0.37 + pinnaId * 0.03);\n      vec3 deepFern = vec3(0.042, 0.125, 0.026);\n      vec3 freshFern = vec3(0.115, 0.255, 0.046);\n      albedo = mix(deepFern, freshFern, v * 0.62 + vein * 0.22 + ageTint * 0.16);\n\n      float autumnTip = smoothstep(0.78, 0.99, v) * step(0.58, fract(vSeed * 0.71));\n      albedo = mix(albedo, vec3(0.24, 0.145, 0.042), autumnTip * 0.72);\n      subsurface = 0.85;\n      specMask = 0.42;\n    }\n\n  } else if (vSpecies < 1.5) {\n    float dryVar = fract(vSeed * 0.53);\n    vec3 rootCol = vec3(0.038, 0.088, 0.024);\n    vec3 midCol = mix(vec3(0.075, 0.175, 0.038), vec3(0.115, 0.210, 0.050), dryVar);\n    vec3 tipCol = mix(vec3(0.18, 0.24, 0.065), vec3(0.34, 0.27, 0.11), smoothstep(0.3, 0.9, dryVar));\n\n    albedo = mix(rootCol, midCol, smoothstep(0.0, 0.55, v));\n    albedo = mix(albedo, tipCol, smoothstep(0.62, 1.0, v));\n    subsurface = 0.75;\n    specMask = 0.50;\n\n  } else if (vSpecies < 2.5) {\n    float taper = sin(pow(v, 0.55) * 2.95) * 0.92 + 0.12;\n    if (absU > taper) discard;\n\n    float mainTwig = abs(u - sin(v * 7.5 + vSeed) * 0.14);\n    float sideTwig = abs(absU - (v * 0.65 - 0.08));\n    bool onStem = (mainTwig < mix(0.055, 0.020, v)) || (v > 0.18 && sideTwig < 0.024);\n\n    vec2 grid = vec2(u * 3.6, v * 7.2);\n    vec2 cellId = floor(grid);\n    vec2 cellF = fract(grid) - 0.5;\n    float rnd = hash21(cellId + floor(vSeed * 13.0));\n\n    vec2 berryPos = cellF - vec2((rnd - 0.5) * 0.22, -0.08);\n    float berryR = length(berryPos);\n    bool hasBerry = (v > 0.22 && v < 0.84) && (rnd > 0.74) && (berryR < 0.25);\n\n    if (hasBerry) {\n      float bz = sqrt(max(0.0, 1.0 - (berryR / 0.25) * (berryR / 0.25)));\n      vec3 berryLocalN = normalize(vec3(berryPos.x * 2.8, berryPos.y * 2.8, bz));\n      N = normalize(mix(N, vec3(berryLocalN.x, berryLocalN.y * 0.6 + 0.4, berryLocalN.z), 0.72));\n      float waxyBloom = pow(1.0 - bz, 1.8);\n      albedo = mix(vec3(0.016, 0.020, 0.042), vec3(0.085, 0.115, 0.185), waxyBloom * 0.85);\n      subsurface = 0.08;\n      specMask = 0.65;\n      ao = 0.88;\n    } else if (onStem) {\n      albedo = vec3(0.052, 0.125, 0.032);\n      subsurface = 0.22;\n    } else {\n      float ang = (rnd - 0.5) * 1.4;\n      float ca = cos(ang), sa = sin(ang);\n      vec2 rotUv = mat2(ca, -sa, sa, ca) * cellF;\n      float leafDist = length(rotUv * vec2(1.15, 1.65));\n      if (leafDist > 0.44 || rnd < 0.16) discard;\n\n      albedo = mix(vec3(0.050, 0.148, 0.032), vec3(0.115, 0.245, 0.052), smoothstep(0.44, 0.05, leafDist) * 0.6 + v * 0.4);\n      subsurface = 0.72;\n      specMask = 0.35;\n    }\n\n  } else {\n    float bushEnv = sin(pow(v, 0.6) * 2.9) * 0.90 + 0.12;\n    if (absU > bushEnv) discard;\n\n    vec2 hGrid = vec2(u * 5.5, v * 13.0);\n    vec2 hId = floor(hGrid);\n    vec2 hF = fract(hGrid) - 0.5;\n    float hr = hash21(hId + floor(vSeed * 7.0));\n\n    float stemDist = abs(u - sin(v * 9.0 + hr * 2.0) * 0.18);\n    if (stemDist > 0.045 && (length(hF) > 0.43 || hr < 0.20)) discard;\n\n    if (v > 0.42 && hr > 0.36 && stemDist >= 0.03) {\n      albedo = mix(vec3(0.24, 0.075, 0.20), vec3(0.44, 0.165, 0.35), hr);\n      subsurface = 0.68;\n    } else {\n      albedo = mix(vec3(0.048, 0.082, 0.032), vec3(0.078, 0.125, 0.045), v);\n      subsurface = 0.30;\n    }\n  }\n\n  vec2 sunProj = uSunDir.xz / max(uSunDir.y, 0.11);\n  float crownHitLow = texture(uCanopyTex, (vWorldPos.xz + sunProj * 9.5) / uWorldSize).r;\n  float crownHitHigh = texture(uCanopyTex, (vWorldPos.xz + sunProj * 14.5) / uWorldSize).r;\n  float trunkHit = texture(uCanopyTex, (vWorldPos.xz + sunProj * 2.0) / uWorldSize).g;\n  float canopyShadow = 1.0 - clamp(crownHitLow * 0.48 + crownHitHigh * 0.52 + trunkHit * 0.72, 0.0, 0.86);\n\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  float wrapDiff = max((dot(N, uSunDir) + 0.38) / 1.38, 0.0);\n  vec3 sunRadiance = vec3(2.65, 1.78, 0.94) * canopyShadow;\n  vec3 skyAmbient = mix(vec3(0.050, 0.064, 0.052), vec3(0.118, 0.170, 0.25), N.y * 0.5 + 0.5);\n\n  vec3 color = albedo * (sunRadiance * mix(NdotL, wrapDiff, 0.55) * (0.45 + 0.55 * ao) + skyAmbient * ao);\n\n  float backLit = pow(max(dot(-V, uSunDir), 0.0), 3.0) * subsurface * canopyShadow * ao;\n  color += albedo * vec3(3.3, 2.35, 0.98) * backLit;\n\n  vec3 H = normalize(uSunDir + V);\n  float dewSpec = pow(max(dot(N, H), 0.0), 52.0) * specMask * canopyShadow * exp(-dist * 0.05);\n  color += vec3(1.5, 1.3, 0.95) * dewSpec * 0.38;\n\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);\n  float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","post.vert":"#version 300 es\nout vec2 vUv;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vUv = p;\n  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n","post.frag":"#version 300 es\nprecision highp float;\n\nin vec2 vUv;\nout vec4 fragColor;\n\nuniform sampler2D uSceneColor;\nuniform sampler2D uSceneDepth;\nuniform vec2 uSunScreenUv;\nuniform float uGodRayWeight;\n\nfloat interleavedGradientNoise(vec2 pix) {\n  return fract(52.9829189 * fract(dot(pix, vec2(0.06711056, 0.00583715))));\n}\n\nvoid main() {\n  vec3 baseCol = texture(uSceneColor, vUv).rgb;\n\n  if (uGodRayWeight > 0.002) {\n    vec2 toSun = uSunScreenUv - vUv;\n    float distToSun = length(toSun);\n    vec2 rayDelta = (toSun / max(distToSun, 0.0001)) * min(distToSun, 0.78) / 32.0;\n\n    float jitter = interleavedGradientNoise(gl_FragCoord.xy);\n    vec2 sampleUv = vUv + rayDelta * jitter;\n\n    float shaftAccum = 0.0;\n    float illuminationDecay = 1.0;\n\n    for (int i = 0; i < 32; i++) {\n      sampleUv += rayDelta;\n      if (sampleUv.x >= 0.0 && sampleUv.x <= 1.0 && sampleUv.y >= 0.0 && sampleUv.y <= 1.0) {\n        float d = texture(uSceneDepth, sampleUv).r;\n        float skyOpening = step(0.9997, d);\n        vec3 sCol = texture(uSceneColor, sampleUv).rgb;\n        float luma = dot(sCol, vec3(0.35, 0.45, 0.20));\n        shaftAccum += skyOpening * luma * illuminationDecay;\n      }\n      illuminationDecay *= 0.955;\n    }\n\n    float radialFalloff = exp(-distToSun * 1.45);\n    float rays = (shaftAccum / 32.0) * uGodRayWeight * (0.45 + 0.85 * radialFalloff);\n\n    vec3 shaftColor = vec3(1.06, 0.78, 0.44) * rays;\n    baseCol = 1.0 - (1.0 - baseCol) * (1.0 - clamp(shaftColor, 0.0, 0.82));\n  }\n\n  vec2 centered = vUv - 0.5;\n  float vig = 1.0 - dot(centered, centered) * 0.24;\n  fragColor = vec4(baseCol * vig, 1.0);\n}\n"};
+window.__SHADERS__ = {"bake_floor.vert":"#version 300 es\nout vec2 vUv;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vUv = p;\n  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n","bake_floor.frag":"#version 300 es\nprecision highp float;\nin vec2 vUv;\nout vec4 fragColor;\n\nfloat ihash(ivec2 p, int per) {\n  ivec2 w = ivec2(p.x & (per - 1), p.y & (per - 1));\n  int n = w.x * 374761393 + w.y * 668265263;\n  n = (n ^ (n >> 13)) * 1274126177;\n  return float((n ^ (n >> 16)) & 65535) / 65535.0;\n}\n\nfloat pnoise(vec2 uv, int per) {\n  vec2 g = uv * float(per);\n  ivec2 i = ivec2(floor(g));\n  vec2 f = fract(g);\n  vec2 u = f * f * (3.0 - 2.0 * f);\n  float a = ihash(i, per);\n  float b = ihash(i + ivec2(1, 0), per);\n  float c = ihash(i + ivec2(0, 1), per);\n  float d = ihash(i + ivec2(1, 1), per);\n  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);\n}\n\nvoid main() {\n  // R: Poduszki mchu (rokietnik / bielistka)\n  float mossCushion = pnoise(vUv, 16) * 0.55 + pnoise(vUv, 32) * 0.30 + pnoise(vUv, 64) * 0.15;\n  mossCushion = smoothstep(0.25, 0.85, mossCushion);\n\n  // G: Krzyżujące się sosnowe igliwie\n  float n1 = pnoise(vec2(vUv.x * 4.0 + vUv.y, vUv.y - vUv.x * 0.5), 64);\n  float n2 = pnoise(vec2(vUv.x - vUv.y * 3.0, vUv.y * 3.0 + vUv.x), 64);\n  float needles = clamp((n1 + n2) * 0.55, 0.0, 1.0);\n\n  // B: Ziarna piaszczysto-gliniastej moreny i drobny żwirek\n  float sandGrain = pnoise(vUv, 128) * 0.65 + pnoise(vUv, 64) * 0.35;\n\n  // A: Złożona mapa mikro-wysokości do cieniowania bump 3D\n  float microH = mossCushion * 0.50 + needles * 0.30 + sandGrain * 0.20;\n  fragColor = vec4(mossCushion, needles, sandGrain, microH);\n}\n","sky.vert":"#version 300 es\nout vec2 vNdc;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vNdc = p * 2.0 - 1.0;\n  gl_Position = vec4(vNdc, 1.0, 1.0);\n}\n","sky.frag":"#version 300 es\nprecision highp float;\nin vec2 vNdc;\nout vec4 fragColor;\n\nuniform vec3 uCamForward;\nuniform vec3 uCamRight;\nuniform vec3 uCamUp;\nuniform vec2 uTanFovAspect;\nuniform vec3 uSunDir;\nuniform float uTime;\nuniform float uCloudCover;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash21(vec2 p) {\n  p = fract(p * vec2(127.1, 311.7));\n  p += dot(p, p + 34.23);\n  return fract(p.x * p.y);\n}\n\nfloat vnoise(vec2 p) {\n  vec2 i = floor(p);\n  vec2 f = fract(p);\n  vec2 u = f * f * (3.0 - 2.0 * f);\n  return mix(\n    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),\n    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),\n    u.y\n  );\n}\n\nfloat cloudFbm(vec2 p) {\n  float v = 0.0;\n  float a = 0.52;\n  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);\n  for (int i = 0; i < 5; i++) {\n    v += a * vnoise(p);\n    p = rot * p * 2.07 + vec2(13.1, 7.7);\n    a *= 0.5;\n  }\n  return v;\n}\n\nvoid main() {\n  vec3 ray = normalize(\n    uCamForward +\n    vNdc.x * uTanFovAspect.x * uCamRight +\n    vNdc.y * uTanFovAspect.y * uCamUp\n  );\n\n  float up = clamp(ray.y, -0.2, 1.0);\n  float sunDot = max(dot(ray, uSunDir), 0.0);\n  float sunElev = clamp(uSunDir.y, 0.02, 1.0);\n\n  vec3 zenithCol = mix(vec3(0.09, 0.20, 0.46), vec3(0.16, 0.36, 0.72), clamp(sunElev * 2.4, 0.0, 1.0));\n  vec3 horizonCol = mix(vec3(0.82, 0.62, 0.48), vec3(0.74, 0.74, 0.68), clamp(sunElev * 2.0, 0.0, 1.0));\n  vec3 warmGlow = vec3(1.20, 0.72, 0.34);\n\n  float hFactor = pow(1.0 - max(up, 0.0), 3.3);\n  vec3 sky = mix(zenithCol, horizonCol, hFactor);\n  sky += warmGlow * pow(sunDot, 5.0) * (0.45 + 0.55 * hFactor);\n  sky += vec3(1.65, 1.15, 0.62) * pow(sunDot, 46.0) * 0.85;\n\n  float sunDisc = smoothstep(0.99935, 0.99975, dot(ray, uSunDir));\n  sky += vec3(5.8, 4.3, 2.4) * sunDisc;\n\n  // Pierzaste i kłębiaste poranne chmury podświetlone od spodu słońcem\n  if (ray.y > 0.01 && uCloudCover > 0.01) {\n    vec2 windShift = vec2(uTime * 0.008, uTime * 0.0035);\n    vec2 cuv = (ray.xz / (ray.y + 0.16)) * 0.42 + windShift;\n    float baseN = cloudFbm(cuv);\n    float wispN = cloudFbm(cuv * 2.4 - windShift * 1.4);\n    float densityRaw = baseN * 0.72 + wispN * 0.28;\n\n    float thresh = mix(0.76, 0.32, clamp(uCloudCover, 0.0, 1.0));\n    float cloudAlpha = smoothstep(thresh, thresh + 0.26, densityRaw);\n    // Zanik chmur przy samym horyzoncie w porannym zamgleniu\n    cloudAlpha *= smoothstep(0.01, 0.16, ray.y);\n\n    float lightSample = cloudFbm(cuv + uSunDir.xz * 0.09);\n    float selfShade = clamp((densityRaw - lightSample) * 2.8 + 0.55, 0.0, 1.0);\n\n    vec3 cloudShadowCol = mix(vec3(0.36, 0.43, 0.54), vec3(0.55, 0.58, 0.65), sunElev);\n    vec3 cloudLitCol = mix(vec3(1.35, 0.86, 0.50), vec3(1.18, 1.12, 1.02), clamp(sunElev * 2.2, 0.0, 1.0));\n    vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, selfShade);\n    // Srebrzysto-złote obrzeże chmur blisko słońca\n    cloudCol += vec3(1.15, 0.78, 0.40) * pow(sunDot, 8.0) * (1.0 - cloudAlpha * 0.45);\n\n    sky = mix(sky, cloudCol, cloudAlpha * 0.88);\n  }\n\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 mistBase = mix(fogCool, fogGold, 0.22 + 0.68 * pow(sunDot, 5.0));\n  float horizonMist = clamp(uFogDensity * 0.32, 0.0, 0.75) * pow(1.0 - abs(ray.y), 8.0);\n  sky = mix(sky, mistBase, horizonMist);\n\n  if (ray.y < 0.0) {\n    sky = mix(sky, mistBase, clamp(-ray.y * 5.5, 0.0, 1.0));\n  }\n\n  vec3 mapped = pow(acesFilm(sky), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","terrain.vert":"#version 300 es\nlayout(location = 0) in vec3 aPos;\nlayout(location = 1) in vec3 aNormal;\nlayout(location = 2) in vec2 aBiome;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\n\nout vec3 vWorldPos;\nout vec3 vNormal;\nout vec2 vBiome;\n\nvoid main() {\n  vec3 wp = vec3(aPos.x + uTileOffset.x, aPos.y, aPos.z + uTileOffset.y);\n  vWorldPos = wp;\n  vNormal = aNormal;\n  vBiome = aBiome;\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","terrain.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vNormal;\nin vec2 vBiome;\nout vec4 fragColor;\n\nuniform sampler2D uFloorTex;\nuniform sampler2D uCanopyTex;\nuniform float uWorldSize;\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash21(vec2 p) {\n  p = fract(p * vec2(123.34, 456.21));\n  p += dot(p, p + 45.32);\n  return fract(p.x * p.y);\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  vec4 detailNear = texture(uFloorTex, vWorldPos.xz * 0.44);\n  vec4 detailMid = texture(uFloorTex, vWorldPos.xz * 0.095 + vec2(0.37, 0.71));\n  vec4 detailPatch = texture(uFloorTex, vWorldPos.xz * 0.021 + vec2(0.19, 0.53));\n\n  vec2 worldUv = vWorldPos.xz / uWorldSize;\n  vec4 canopyHere = texture(uCanopyTex, worldUv);\n  float overheadCrown = canopyHere.r;\n  float rootZone = canopyHere.g;\n  float birchLitterZone = canopyHere.b;\n\n  float mossPat = mix(detailNear.r, detailMid.r, 0.35);\n  float needlePat = detailNear.g;\n  float sandPat = detailNear.b;\n\n  vec3 N = normalize(vNormal);\n  float slope = 1.0 - clamp(N.y, 0.0, 1.0);\n  float moisture = vBiome.x;\n  float clearing = vBiome.y;\n\n  float sandWeight = smoothstep(0.14, 0.33, slope + (detailMid.b - 0.5) * 0.12);\n  float mossWeight = clamp(moisture * 1.12 + (mossPat - 0.44) * 0.58 - sandWeight * 1.35 - rootZone * 0.55, 0.0, 1.0);\n  float dryness = clamp(1.0 - moisture * 1.45, 0.0, 1.0);\n  float lichenWeight = dryness * (1.0 - birchLitterZone) * smoothstep(0.58, 0.80, detailPatch.r * 0.65 + detailMid.r * 0.35) * (1.0 - sandWeight);\n  float heatherPatch = smoothstep(0.46, 0.72, detailPatch.g * 0.65 + detailMid.r * 0.35);\n  float heatherWeight = smoothstep(0.24, 0.62, clearing) * clamp(1.1 - moisture * 1.1, 0.0, 1.0) * heatherPatch * (1.0 - overheadCrown * 0.8) * (1.0 - sandWeight);\n  float peatWeight = smoothstep(0.66, 0.88, moisture) * smoothstep(0.38, 0.68, 1.0 - detailMid.g) * (1.0 - sandWeight);\n\n  vec3 colPineLitter = mix(vec3(0.082, 0.050, 0.026), vec3(0.155, 0.096, 0.048), needlePat);\n  vec3 colBirchLitter = mix(vec3(0.11, 0.075, 0.035), vec3(0.24, 0.165, 0.065), detailNear.b);\n  vec3 baseLitter = mix(colPineLitter, colBirchLitter, birchLitterZone * 0.75);\n  baseLitter = mix(baseLitter, vec3(0.062, 0.038, 0.022), rootZone * 0.55);\n\n  vec3 colMoss = mix(vec3(0.035, 0.092, 0.024), vec3(0.112, 0.215, 0.050), mossPat);\n  colMoss = mix(colMoss, vec3(0.140, 0.238, 0.062), clearing * 0.45);\n  vec3 colLichen = mix(vec3(0.24, 0.26, 0.22), vec3(0.38, 0.40, 0.35), detailNear.r);\n  vec3 colHeatherStem = vec3(0.055, 0.095, 0.035);\n  vec3 colHeatherBloom = mix(vec3(0.24, 0.085, 0.21), vec3(0.38, 0.145, 0.30), detailNear.r);\n  vec3 colHeather = mix(colHeatherStem, colHeatherBloom, smoothstep(0.35, 0.72, detailNear.a));\n  vec3 colPeat = mix(vec3(0.022, 0.018, 0.015), vec3(0.048, 0.038, 0.030), detailNear.b);\n  vec3 colSandyClay = mix(vec3(0.24, 0.17, 0.10), vec3(0.39, 0.29, 0.18), sandPat);\n\n  vec3 albedo = mix(baseLitter, colMoss, mossWeight);\n  albedo = mix(albedo, colLichen, lichenWeight * 0.82);\n  albedo = mix(albedo, colHeather, heatherWeight * 0.88);\n  albedo = mix(albedo, colPeat, peatWeight * 0.85);\n  albedo = mix(albedo, colSandyClay, sandWeight);\n\n  float bumpFade = exp(-dist * 0.042);\n  float eps = 0.03;\n  float hC = detailNear.a + heatherWeight * detailNear.r * 0.35 + rootZone * needlePat * 0.45;\n  float hX = texture(uFloorTex, (vWorldPos.xz + vec2(eps, 0.0)) * 0.44).a;\n  float hZ = texture(uFloorTex, (vWorldPos.xz + vec2(0.0, eps)) * 0.44).a;\n  vec3 bump = vec3((hC - hX) * 1.9, 0.0, (hC - hZ) * 1.9) * bumpFade;\n  N = normalize(N + bump);\n\n  vec2 sunProj = uSunDir.xz / max(uSunDir.y, 0.11);\n  float crownHitLow = texture(uCanopyTex, (vWorldPos.xz + sunProj * 9.5) / uWorldSize).r;\n  float crownHitHigh = texture(uCanopyTex, (vWorldPos.xz + sunProj * 14.5) / uWorldSize).r;\n  float trunkHit = texture(uCanopyTex, (vWorldPos.xz + sunProj * 2.0) / uWorldSize).g;\n  float dappleNoise = detailMid.g * 0.35 + 0.65;\n  float canopyShadow = 1.0 - clamp((crownHitLow * 0.52 + crownHitHigh * 0.58) * dappleNoise + trunkHit * 0.75, 0.0, 0.86);\n\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  float horizonShadow = smoothstep(-0.04, 0.16, dot(normalize(vNormal), uSunDir)) * canopyShadow;\n  vec3 sunRadiance = vec3(2.65, 1.78, 0.94) * horizonShadow;\n  vec3 skyAmbient = mix(vec3(0.052, 0.064, 0.054), vec3(0.115, 0.168, 0.25), N.y * 0.5 + 0.5);\n  float ao = mix(0.68, 1.0, detailNear.a) * (1.0 - overheadCrown * 0.32 - rootZone * 0.24);\n\n  vec3 color = albedo * (sunRadiance * NdotL + skyAmbient * ao);\n\n  vec3 H = normalize(uSunDir + V);\n  float wetSurface = max(mossWeight, peatWeight * 1.3);\n  float wetSpec = pow(max(dot(N, H), 0.0), 46.0) * (0.16 + 0.52 * wetSurface) * horizonShadow;\n  vec2 dewCell = floor(vWorldPos.xz * 26.0);\n  float dewSparkle = step(0.964, hash21(dewCell)) * pow(max(dot(N, H), 0.0), 140.0) * (mossWeight + heatherWeight * 0.6) * exp(-dist * 0.09);\n  color += vec3(1.85, 1.58, 1.15) * (wetSpec * 0.26 + dewSparkle * 2.5 * horizonShadow);\n\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);\n  float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","trees.vert":"#version 300 es\nlayout(location = 0) in vec3 aLocalPos;\nlayout(location = 1) in vec3 aLocalNormal;\nlayout(location = 2) in vec3 aBarkParam;\nlayout(location = 3) in vec2 aTubeCoord;\nlayout(location = 4) in vec4 aInstPosScale;\nlayout(location = 5) in vec2 aInstRotSeed;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\nuniform float uTime;\nuniform float uWindStrength;\n\nout vec3 vWorldPos;\nout vec3 vNormal;\nout vec3 vBarkParam;\nout vec2 vTubeCoord;\nout float vTreeY;\nout float vSeed;\n\nvoid main() {\n  float scale = aInstPosScale.w;\n  float yaw = aInstRotSeed.x;\n  float seed = aInstRotSeed.y;\n\n  vec3 p = aLocalPos * scale;\n  float c = cos(yaw);\n  float s = sin(yaw);\n\n  vec3 rotP = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);\n  vec3 rotN = normalize(vec3(c * aLocalNormal.x - s * aLocalNormal.z, aLocalNormal.y, s * aLocalNormal.x + c * aLocalNormal.z));\n\n  vec3 baseWorld = vec3(aInstPosScale.x + uTileOffset.x, aInstPosScale.y, aInstPosScale.z + uTileOffset.y);\n\n  // Kołysanie koron i smukłych pni na wietrze\n  float h01 = aBarkParam.y;\n  float isFoliage = (aBarkParam.x > 0.5 && aBarkParam.x < 1.5) || (aBarkParam.x > 2.5) ? 1.0 : 0.0;\n  float birchFlex = aBarkParam.x > 1.5 ? 1.45 : 1.0;\n\n  float phase = uTime * 1.35 + seed * 6.1 + baseWorld.x * 0.06 + baseWorld.z * 0.05;\n  float trunkBend = pow(h01, 2.2) * 0.16 * uWindStrength * birchFlex;\n  rotP.x += sin(phase) * trunkBend;\n  rotP.z += cos(phase * 0.83) * trunkBend * 0.65;\n\n  if (isFoliage > 0.5) {\n    float flutter = sin(uTime * 3.4 + seed * 17.0 + p.x * 2.3 + p.z * 2.1) * 0.045 * uWindStrength * birchFlex;\n    rotP.x += flutter;\n    rotP.y += flutter * 0.45;\n  }\n\n  vec3 wp = baseWorld + rotP;\n  vWorldPos = wp;\n  vNormal = rotN;\n  vBarkParam = aBarkParam;\n  vTubeCoord = aTubeCoord;\n  vTreeY = aLocalPos.y;\n  vSeed = seed;\n\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","trees.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vNormal;\nin vec3 vBarkParam;\nin vec2 vTubeCoord;\nin float vTreeY;\nin float vSeed;\n\nout vec4 fragColor;\n\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash31(vec3 p) {\n  p = fract(p * vec3(127.1, 311.7, 74.7));\n  p += dot(p, p.yzx + 19.19);\n  return fract((p.x + p.y) * p.z);\n}\n\n// Bezszwowy szum 3D używany na cylindrze pnia (zero szwów UV!)\nfloat noise3(vec3 p) {\n  vec3 i = floor(p);\n  vec3 f = fract(p);\n  vec3 u = f * f * (3.0 - 2.0 * f);\n  return mix(\n    mix(\n      mix(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), u.x),\n      mix(hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)), u.x),\n      u.y\n    ),\n    mix(\n      mix(hash31(i + vec3(0.0, 0.0, 1.0)), hash31(i + vec3(1.0, 0.0, 1.0)), u.x),\n      mix(hash31(i + vec3(0.0, 1.0, 1.0)), hash31(i + vec3(1.0, 1.0, 1.0)), u.x),\n      u.y\n    ),\n    u.z\n  );\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  vec3 N = normalize(vNormal);\n  if (!gl_FrontFacing) N = -N;\n\n  float part = vBarkParam.x;\n  float h01 = clamp(vBarkParam.y, 0.0, 1.0);\n  float paramZ = vBarkParam.z;\n\n  vec3 albedo = vec3(0.2);\n  float ao = 1.0;\n  float subsurface = 0.0;\n\n  if (part < 0.5) {\n    // === KORA SOSNY ZWYCZAJNEJ (bezszwowe mapowanie 3D wokół pnia) ===\n    vec2 cs = normalize(vTubeCoord + vec2(0.00001));\n    float rad = max(paramZ, 0.06);\n    float circum = rad * 18.0;\n\n    // Dolna partia: głębokie pionowe bruzdy i grube ciemnoszaro-brunatne płyty\n    vec3 cylLow = vec3(cs.x * circum, vTreeY * 1.45, cs.y * circum) + vec3(vSeed * 3.7);\n    float ridge1 = abs(noise3(cylLow) * 2.0 - 1.0);\n    float ridge2 = abs(noise3(cylLow * 2.3 + vec3(5.2, 1.1, 3.4)) * 2.0 - 1.0);\n    float fissure = smoothstep(0.08, 0.52, ridge1 * 0.72 + ridge2 * 0.28);\n\n    vec3 lowCrevice = vec3(0.024, 0.017, 0.014);\n    vec3 lowPlate = mix(vec3(0.088, 0.064, 0.050), vec3(0.145, 0.105, 0.082), ridge2);\n    vec3 lowerBark = mix(lowCrevice, lowPlate, fissure);\n\n    // Górna partia (>42% wys.): cynamonowo-rdzawa, papierowo łuszcząca się kora sosny\n    vec3 cylHigh = vec3(cs.x * circum * 0.85, vTreeY * 3.1, cs.y * circum * 0.85) + vec3(vSeed * 9.1);\n    float flake = noise3(cylHigh) * 0.65 + noise3(cylHigh * 2.6) * 0.35;\n    float peelEdge = smoothstep(0.32, 0.42, flake) - smoothstep(0.42, 0.50, flake);\n    vec3 highBark = mix(vec3(0.42, 0.17, 0.065), vec3(0.68, 0.32, 0.115), smoothstep(0.25, 0.78, flake));\n    highBark = mix(highBark, vec3(0.22, 0.09, 0.035), peelEdge * 0.65);\n\n    float upperMask = smoothstep(0.36, 0.66, h01);\n    albedo = mix(lowerBark, highBark, upperMask);\n\n    // Zielony mech podchodzący od mchu na korzenie sosny\n    float rootMoss = (1.0 - smoothstep(0.0, 0.11, h01)) * smoothstep(0.35, 0.72, noise3(cylLow * 1.6));\n    albedo = mix(albedo, vec3(0.055, 0.135, 0.032), rootMoss * 0.82);\n\n    // Subtelne odchylenie normalnej w bruzdach kory (zanika z dystansem)\n    float bumpFade = exp(-dist * 0.04);\n    vec3 tangent = normalize(cross(vec3(0.0, 1.0, 0.0), N) + vec3(0.0001));\n    N = normalize(N + tangent * (ridge1 - 0.5) * 0.55 * bumpFade);\n    ao = mix(0.62, 1.0, fissure * 0.6 + 0.4);\n\n  } else if (part > 1.5 && part < 2.5) {\n    // === KORA BRZOZY BRODAWKOWATEJ (kredowobiała z przetchlinkami + czarna spękana nasada) ===\n    vec2 cs = normalize(vTubeCoord + vec2(0.00001));\n    float rad = max(paramZ, 0.05);\n    float circum = rad * 22.0;\n\n    // Poziome ciemne przetchlinki (rozciągnięte w poziomie, ściśnięte w pionie!)\n    vec3 lentCoord = vec3(cs.x * circum * 0.55, vTreeY * 14.5, cs.y * circum * 0.55) + vec3(vSeed * 5.3);\n    float lenticel = smoothstep(0.73, 0.86, noise3(lentCoord));\n    float greyBand = noise3(vec3(0.0, vTreeY * 3.8, vSeed * 2.1));\n\n    vec3 whiteBark = mix(vec3(0.78, 0.77, 0.73), vec3(0.90, 0.89, 0.86), greyBand);\n    whiteBark = mix(whiteBark, vec3(0.09, 0.08, 0.075), lenticel * 0.88);\n\n    // Spękana czarno-szara kora u podstawy pnia brzozy (0 - 1.3m)\n    vec3 baseCoord = vec3(cs.x * circum * 1.2, vTreeY * 2.2, cs.y * circum * 1.2) + vec3(vSeed);\n    float baseCrack = noise3(baseCoord);\n    float darkBaseMask = 1.0 - smoothstep(0.04, 0.16 + baseCrack * 0.07, h01);\n    vec3 darkBase = mix(vec3(0.035, 0.033, 0.032), vec3(0.13, 0.12, 0.11), smoothstep(0.35, 0.75, baseCrack));\n\n    albedo = mix(whiteBark, darkBase, darkBaseMask);\n    ao = mix(0.72, 1.0, 1.0 - darkBaseMask * 0.35);\n\n  } else {\n    // === AŻUROWE KORONY: IGLIWIE SOSNY (part=1) ORAZ LIŚCIE BRZOZY (part=3) ===\n    bool isBirch = part > 2.5;\n    float freq = isBirch ? 4.8 : 6.2;\n    float tuft = noise3(vWorldPos * freq + vec3(vSeed)) * 0.65 + noise3(vWorldPos * freq * 2.3) * 0.35;\n\n    // Ażurowe prześwity na brzegach kęp liści/igieł (niebo i światło prześwitują przez korony!)\n    float edgeMask = vTubeCoord.x;\n    if (tuft + edgeMask * 0.52 < 0.54) {\n      discard;\n    }\n\n    if (!isBirch) {\n      // Chłodno-oliwkowa głęboka zieleń sosny zwyczajnej\n      albedo = mix(vec3(0.032, 0.078, 0.034), vec3(0.085, 0.165, 0.058), tuft);\n      subsurface = 0.42;\n    } else {\n      // Świetlista, lekko złocisto-zielona korona sierpniowej brzozy\n      albedo = mix(vec3(0.075, 0.165, 0.042), vec3(0.195, 0.310, 0.072), tuft);\n      subsurface = 0.78;\n    }\n    ao = clamp(paramZ, 0.32, 1.0);\n  }\n\n  // Oświetlenie kierunkowe + rozpraszanie pod słońce w liściach/igliwiu + światło nieba\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  float wrapDiff = max((dot(N, uSunDir) + 0.30) / 1.30, 0.0);\n  float sunFactor = subsurface > 0.01 ? mix(NdotL, wrapDiff, 0.55) : NdotL;\n\n  vec3 sunRadiance = vec3(2.55, 1.72, 0.92);\n  vec3 skyAmbient = mix(vec3(0.050, 0.062, 0.052), vec3(0.115, 0.165, 0.245), N.y * 0.5 + 0.5);\n\n  vec3 color = albedo * (sunRadiance * sunFactor * (0.45 + 0.55 * ao) + skyAmbient * ao);\n\n  if (subsurface > 0.01) {\n    float backLit = pow(max(dot(-V, uSunDir), 0.0), 3.2) * subsurface * ao;\n    color += albedo * vec3(3.1, 2.2, 0.95) * backLit;\n  }\n\n  // Identyczna mgła dolinowa jak w terrain.frag\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);\n  float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","debris.vert":"#version 300 es\nlayout(location = 0) in vec3 aDebrisPos;\nlayout(location = 1) in vec3 aDebrisNormal;\nlayout(location = 2) in vec3 aDebrisUvPart;\nlayout(location = 3) in vec4 aDebrisInstPosScale;\nlayout(location = 4) in vec4 aDebrisInstRotMeta;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\nuniform vec3 uCamPos;\n\nout vec3 vWorldPos;\nout vec3 vLocalPos;\nout vec3 vNormal;\nout vec3 vUvPart;\nout float vKind;\nout float vSeed;\n\nvoid main() {\n  vec3 baseWorld = vec3(\n    aDebrisInstPosScale.x + uTileOffset.x,\n    aDebrisInstPosScale.y,\n    aDebrisInstPosScale.z + uTileOffset.y\n  );\n\n  float scale = aDebrisInstPosScale.w;\n  float yaw = aDebrisInstRotMeta.x;\n  float tilt = aDebrisInstRotMeta.y;\n  float kind = aDebrisInstRotMeta.z;\n  float seed = aDebrisInstRotMeta.w;\n\n  float dist = distance(uCamPos, baseWorld);\n  float maxRange = kind < 2.5 ? 210.0 : 54.0;\n  float distFade = smoothstep(maxRange, maxRange - (kind < 2.5 ? 32.0 : 12.0), dist);\n  float finalScale = scale * distFade;\n\n  if (finalScale <= 0.001) {\n    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n    return;\n  }\n\n  vec3 lp = aDebrisPos;\n  vec3 ln = aDebrisNormal;\n\n  // Morfowanie ksztaltu glazu narzutowego per instancja (unikalne bryly polodowcowe)\n  if (kind < 0.5) {\n    float sx = 1.0 + 0.24 * sin(seed * 3.17);\n    float sy = 0.86 + 0.22 * cos(seed * 5.11);\n    float sz = 1.0 + 0.24 * cos(seed * 2.43);\n    float warp = 1.0 + 0.13 * sin(lp.x * 4.3 + seed * 1.9) * cos(lp.z * 3.8 - seed * 2.7);\n    lp = vec3(lp.x * sx, lp.y * sy, lp.z * sz) * warp;\n    ln = normalize(vec3(ln.x / sx, ln.y / sy, ln.z / sz));\n  }\n\n  vec3 p = lp * finalScale;\n\n  // Pochylenie wzdluzne (dopasowanie klod i glazow do stoku moreny)\n  float ct = cos(tilt);\n  float st = sin(tilt);\n  vec3 tiltP = vec3(p.x * ct - p.y * st, p.x * st + p.y * ct, p.z);\n  vec3 tiltN = vec3(ln.x * ct - ln.y * st, ln.x * st + ln.y * ct, ln.z);\n\n  // Obrot wokol osi Y\n  float cy = cos(yaw);\n  float syw = sin(yaw);\n  vec3 rotP = vec3(cy * tiltP.x - syw * tiltP.z, tiltP.y, syw * tiltP.x + cy * tiltP.z);\n  vec3 rotN = normalize(vec3(cy * tiltN.x - syw * tiltN.z, tiltN.y, syw * tiltN.x + cy * tiltN.z));\n\n  vec3 wp = baseWorld + rotP;\n  vWorldPos = wp;\n  vLocalPos = aDebrisPos;\n  vNormal = rotN;\n  vUvPart = aDebrisUvPart;\n  vKind = kind;\n  vSeed = seed;\n\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","debris.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vLocalPos;\nin vec3 vNormal;\nin vec3 vUvPart;\nin float vKind;\nin float vSeed;\n\nout vec4 fragColor;\n\nuniform sampler2D uCanopyTex;\nuniform float uWorldSize;\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash31(vec3 p) {\n  p = fract(p * vec3(127.1, 311.7, 74.7));\n  p += dot(p, p.yzx + 19.19);\n  return fract((p.x + p.y) * p.z);\n}\n\nfloat noise3(vec3 p) {\n  vec3 i = floor(p);\n  vec3 f = fract(p);\n  vec3 u = f * f * (3.0 - 2.0 * f);\n  return mix(\n    mix(\n      mix(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), u.x),\n      mix(hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)), u.x),\n      u.y\n    ),\n    mix(\n      mix(hash31(i + vec3(0.0, 0.0, 1.0)), hash31(i + vec3(1.0, 0.0, 1.0)), u.x),\n      mix(hash31(i + vec3(0.0, 1.0, 1.0)), hash31(i + vec3(1.0, 1.0, 1.0)), u.x),\n      u.y\n    ),\n    u.z\n  );\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  vec3 N = normalize(vNormal);\n  if (!gl_FrontFacing) N = -N;\n\n  float u = vUvPart.x;\n  float v = vUvPart.y;\n  float subPart = vUvPart.z;\n  float bumpFade = exp(-dist * 0.045);\n\n  vec3 albedo = vec3(0.15);\n  float ao = 1.0;\n  float specPower = 36.0;\n  float specStrength = 0.12;\n\n  if (vKind < 0.5) {\n    // === 0: OMSZALY GLAZ NARZUTOWY (skandynawski granit / gnejs z porostami i czapa mchu) ===\n    vec3 sp = vLocalPos * 6.5 + vec3(vSeed * 2.3);\n    float grainFine = noise3(sp * 3.8);\n    float grainMid = noise3(sp * 1.4);\n    float gneissVein = smoothstep(0.46, 0.54, sin(vLocalPos.x * 9.0 + vLocalPos.y * 5.0 + grainMid * 3.5 + vSeed));\n\n    float pinkTint = fract(vSeed * 0.37);\n    vec3 graniteBase = mix(vec3(0.19, 0.185, 0.18), vec3(0.27, 0.21, 0.185), pinkTint);\n    graniteBase = mix(graniteBase * 0.62, graniteBase * 1.32, grainFine);\n    graniteBase = mix(graniteBase, vec3(0.36, 0.34, 0.31), gneissVein * 0.35);\n\n    // Rozetki porostow naskalnych (szaro-oliwkowe)\n    float lichenNoise = noise3(sp * 1.9 + vec3(7.1));\n    float lichenMask = smoothstep(0.60, 0.76, lichenNoise) * smoothstep(-0.1, 0.55, N.y);\n    albedo = mix(graniteBase, vec3(0.24, 0.27, 0.20), lichenMask * 0.75);\n\n    // Gruba aksamitna czapa mchu od gory i wilgotnej nasady glazu\n    float mossNoise = noise3(vWorldPos * 4.2 + vec3(vSeed));\n    float topMoss = smoothstep(0.30, 0.72, N.y + (mossNoise - 0.5) * 0.42);\n    float baseMoss = (1.0 - smoothstep(-0.08, 0.22, vLocalPos.y)) * smoothstep(0.32, 0.68, mossNoise);\n    float mossMask = clamp(max(topMoss, baseMoss * 0.85), 0.0, 1.0);\n\n    vec3 mossCol = mix(vec3(0.036, 0.095, 0.024), vec3(0.105, 0.210, 0.046), mossNoise);\n    albedo = mix(albedo, mossCol, mossMask);\n\n    vec3 bumpVec = vec3(grainFine - 0.5, (mossNoise - 0.5) * 0.6, grainMid - 0.5) * 0.42 * bumpFade;\n    N = normalize(N + bumpVec);\n    ao = mix(0.55, 1.0, smoothstep(-0.15, 0.35, vLocalPos.y)) * (0.82 + 0.18 * grainMid);\n    specStrength = mix(0.22, 0.34, mossMask);\n    specPower = mix(28.0, 56.0, grainFine);\n\n  } else if (vKind < 1.5) {\n    // === 1: ZWALONY PROCHNIEJACY PIEN (sosna lub brzoza + pas mchu na grzbiecie) ===\n    bool isBirchLog = fract(vSeed * 0.413) > 0.64;\n\n    if (subPart > 0.5) {\n      // Przelamany, spruchnialy koniec klody ze slojami\n      float r = clamp(v, 0.0, 1.0);\n      float ringWobble = noise3(vLocalPos * 9.0 + vec3(vSeed)) * 0.08;\n      float rings = sin((r + ringWobble) * 44.0) * 0.5 + 0.5;\n      vec3 rotWood = mix(vec3(0.13, 0.075, 0.035), vec3(0.26, 0.165, 0.082), rings);\n      float heartRot = 1.0 - smoothstep(0.0, 0.38, r);\n      albedo = mix(rotWood, vec3(0.065, 0.035, 0.018), heartRot * 0.65);\n      ao = 0.72;\n    } else {\n      vec3 barkCoord = vec3(vLocalPos.x * 2.2, u * 10.0, v * 10.0) + vec3(vSeed * 3.1);\n      float barkN = noise3(barkCoord);\n      float crack = smoothstep(0.22, 0.68, abs(noise3(barkCoord * 2.1) * 2.0 - 1.0));\n\n      if (isBirchLog) {\n        float lent = smoothstep(0.72, 0.86, noise3(vec3(vLocalPos.x * 13.0, u * 4.5, vSeed)));\n        vec3 bCol = mix(vec3(0.62, 0.60, 0.55), vec3(0.78, 0.76, 0.71), barkN);\n        bCol = mix(bCol, vec3(0.07, 0.065, 0.06), lent * 0.88);\n        float peel = smoothstep(0.64, 0.76, noise3(barkCoord * 0.85 + vec3(4.2)));\n        albedo = mix(bCol, vec3(0.14, 0.085, 0.045), peel * 0.85);\n      } else {\n        vec3 darkBark = mix(vec3(0.032, 0.022, 0.016), vec3(0.125, 0.085, 0.058), crack);\n        float rotPatch = smoothstep(0.58, 0.78, barkN);\n        albedo = mix(darkBark, vec3(0.18, 0.095, 0.042), rotPatch * 0.55);\n      }\n\n      // Gruby kobierzec lesnego mchu wzdluz gornej powierzchni lezacego pnia\n      float mossN = noise3(vWorldPos * 4.6 + vec3(vSeed));\n      float logMoss = smoothstep(0.34, 0.74, N.y + (mossN - 0.5) * 0.45);\n      vec3 mossCol = mix(vec3(0.038, 0.102, 0.026), vec3(0.112, 0.220, 0.048), mossN);\n      albedo = mix(albedo, mossCol, logMoss * 0.92);\n\n      N = normalize(N + vec3(0.0, (crack - 0.5) * 0.35, (barkN - 0.5) * 0.35) * bumpFade);\n      ao = mix(0.48, 1.0, N.y * 0.5 + 0.5);\n      specStrength = mix(0.10, 0.30, logMoss);\n    }\n\n  } else if (vKind < 2.5) {\n    // === 2: SCIETY LUB ZLAMANY PIENIEK ZE SLOJAMI ROCZNYMI I MCHEM U NASADY ===\n    if (subPart > 0.5) {\n      float r = clamp(v, 0.0, 1.0);\n      float angle = u * 6.2831853;\n      float wobble = noise3(vec3(cos(angle) * 2.2, sin(angle) * 2.2, vSeed)) * 0.055;\n      float rw = max(0.0, r + wobble);\n\n      float ringWave = sin(rw * 68.0);\n      float lateWood = smoothstep(-0.2, 0.75, ringWave);\n\n      vec3 sapWood = mix(vec3(0.46, 0.34, 0.19), vec3(0.30, 0.20, 0.10), lateWood);\n      vec3 heartWood = mix(vec3(0.32, 0.19, 0.095), vec3(0.19, 0.105, 0.048), lateWood);\n      float heartMask = 1.0 - smoothstep(0.42, 0.62, rw);\n      vec3 woodCol = mix(sapWood, heartWood, heartMask);\n\n      float radialCrack = smoothstep(0.94, 0.995, cos(angle * 3.0 + vSeed * 4.0 + rw * 2.5)) * smoothstep(0.12, 0.5, rw);\n      woodCol = mix(woodCol, vec3(0.035, 0.022, 0.014), radialCrack * 0.85);\n\n      float weatherAge = fract(vSeed * 0.61);\n      woodCol = mix(woodCol, vec3(0.24, 0.22, 0.19), weatherAge * 0.42);\n\n      float barkRim = smoothstep(0.88, 0.96, r);\n      albedo = mix(woodCol, vec3(0.075, 0.052, 0.036), barkRim);\n\n      N = normalize(N + vec3(cos(angle), 0.0, sin(angle)) * ringWave * 0.18 * bumpFade);\n      ao = mix(0.82, 0.98, r);\n      specStrength = 0.16;\n    } else {\n      vec3 cyl = vec3(cos(u * 6.28318) * 3.2, v * 4.2, sin(u * 6.28318) * 3.2) + vec3(vSeed);\n      float ridge = abs(noise3(cyl * 1.8) * 2.0 - 1.0);\n      vec3 bark = mix(vec3(0.030, 0.020, 0.015), vec3(0.135, 0.095, 0.068), smoothstep(0.12, 0.62, ridge));\n\n      float mossBase = (1.0 - smoothstep(0.05, 0.58, v)) * smoothstep(0.32, 0.70, noise3(cyl * 2.1));\n      albedo = mix(bark, vec3(0.048, 0.135, 0.030), mossBase * 0.88);\n      ao = mix(0.52, 0.96, v);\n    }\n\n  } else if (vKind < 3.5) {\n    // === 3: ROZWIDLONA SUCHA GALAZKA NA IGLIWIU ===\n    float n = noise3(vLocalPos * 18.0 + vec3(vSeed));\n    vec3 dryBark = mix(vec3(0.095, 0.068, 0.045), vec3(0.21, 0.165, 0.12), n);\n    float greyLichen = smoothstep(0.58, 0.82, noise3(vLocalPos * 9.0 + vec3(vSeed * 2.0)));\n    albedo = mix(dryBark, vec3(0.28, 0.27, 0.23), greyLichen * 0.55);\n    ao = mix(0.65, 1.0, N.y * 0.5 + 0.5);\n    specStrength = 0.08;\n\n  } else {\n    // === 4: SZYSZKA SOSNOWA (spiralny uklad lusek Fibonacciego 3D) ===\n    float angle = atan(vLocalPos.z, vLocalPos.x);\n    float h = clamp(v, 0.0, 1.0);\n    float sA = sin(angle * 5.0 + h * 22.0);\n    float sB = sin(angle * 8.0 - h * 22.0);\n    float scaleCell = sA * sB;\n    float scaleTip = smoothstep(-0.15, 0.65, scaleCell);\n    float crevice = 1.0 - smoothstep(-0.65, -0.05, scaleCell);\n\n    vec3 deepInside = vec3(0.028, 0.016, 0.009);\n    vec3 scaleBody = vec3(0.155, 0.088, 0.042);\n    vec3 umboTip = vec3(0.29, 0.185, 0.095);\n\n    albedo = mix(scaleBody, umboTip, scaleTip * 0.85);\n    albedo = mix(albedo, deepInside, crevice * 0.88);\n\n    vec3 radialOut = normalize(vec3(vLocalPos.x, 0.25, vLocalPos.z) + vec3(0.0001));\n    N = normalize(N + radialOut * (scaleCell * 0.45) * bumpFade);\n    ao = mix(0.45, 1.0, 1.0 - crevice * 0.65);\n    specStrength = 0.18;\n  }\n\n  // Cienie od koron i pni z tekstury uCanopyTex (spojne z runem i terenem)\n  vec2 sunProj = uSunDir.xz / max(uSunDir.y, 0.11);\n  float crownHitLow = texture(uCanopyTex, (vWorldPos.xz + sunProj * 9.5) / uWorldSize).r;\n  float crownHitHigh = texture(uCanopyTex, (vWorldPos.xz + sunProj * 14.5) / uWorldSize).r;\n  float trunkHit = texture(uCanopyTex, (vWorldPos.xz + sunProj * 2.0) / uWorldSize).g;\n  float canopyShadow = 1.0 - clamp(crownHitLow * 0.50 + crownHitHigh * 0.55 + trunkHit * 0.74, 0.0, 0.86);\n\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  vec3 sunRadiance = vec3(2.65, 1.78, 0.94) * canopyShadow;\n  vec3 skyAmbient = mix(vec3(0.050, 0.064, 0.052), vec3(0.115, 0.168, 0.25), N.y * 0.5 + 0.5);\n\n  vec3 color = albedo * (sunRadiance * NdotL * (0.45 + 0.55 * ao) + skyAmbient * ao);\n\n  vec3 H = normalize(uSunDir + V);\n  float spec = pow(max(dot(N, H), 0.0), specPower) * specStrength * canopyShadow * exp(-dist * 0.04);\n  color += vec3(1.65, 1.40, 1.02) * spec * 0.35;\n\n  // Identyczna poranna mgla dolinowa jak w terrain.frag i flora.frag\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);\n  float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","mushrooms.vert":"#version 300 es\nlayout(location = 0) in vec3 aMushPos;\nlayout(location = 1) in vec3 aMushNormal;\nlayout(location = 2) in vec3 aMushUvPart;\nlayout(location = 3) in vec4 aMushInstPosScale;\nlayout(location = 4) in vec4 aMushInstRotMeta;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\nuniform vec3 uCamPos;\n\nout vec3 vWorldPos;\nout vec3 vLocalPos;\nout vec3 vNormal;\nout vec3 vUvPart;\nout float vSpecies;\nout float vSeed;\n\nvoid main() {\n  vec3 baseWorld = vec3(\n    aMushInstPosScale.x + uTileOffset.x,\n    aMushInstPosScale.y,\n    aMushInstPosScale.z + uTileOffset.y\n  );\n\n  float scale = aMushInstPosScale.w;\n  float yaw = aMushInstRotMeta.x;\n  float tilt = aMushInstRotMeta.y;\n  float species = aMushInstRotMeta.z;\n  float seed = aMushInstRotMeta.w;\n\n  float dist = distance(uCamPos, baseWorld);\n  float maxRange = 64.0;\n  float distFade = smoothstep(maxRange, maxRange - 14.0, dist);\n  float finalScale = scale * distFade;\n\n  if (finalScale <= 0.001) {\n    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n    return;\n  }\n\n  vec3 lp = aMushPos;\n  vec3 ln = aMushNormal;\n\n  float maturity = fract(seed * 0.293);\n  if (aMushUvPart.z > 0.5) {\n    float capSpread = mix(0.86, 1.18, maturity);\n    float capWave = 1.0 + 0.06 * sin(aMushUvPart.x * 18.8495 + seed * 3.1);\n    lp.x *= capSpread * capWave;\n    lp.z *= capSpread * capWave;\n  }\n\n  vec3 p = lp * finalScale;\n\n  float ct = cos(tilt);\n  float st = sin(tilt);\n  vec3 tiltP = vec3(p.x * ct - p.y * st, p.x * st + p.y * ct, p.z);\n  vec3 tiltN = vec3(ln.x * ct - ln.y * st, ln.x * st + ln.y * ct, ln.z);\n\n  float cy = cos(yaw);\n  float syw = sin(yaw);\n  vec3 rotP = vec3(cy * tiltP.x - syw * tiltP.z, tiltP.y, syw * tiltP.x + cy * tiltP.z);\n  vec3 rotN = normalize(vec3(cy * tiltN.x - syw * tiltN.z, tiltN.y, syw * tiltN.x + cy * tiltN.z));\n\n  vec3 wp = baseWorld + rotP;\n  vWorldPos = wp;\n  vLocalPos = aMushPos;\n  vNormal = rotN;\n  vUvPart = aMushUvPart;\n  vSpecies = species;\n  vSeed = seed;\n\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","mushrooms.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vLocalPos;\nin vec3 vNormal;\nin vec3 vUvPart;\nin float vSpecies;\nin float vSeed;\n\nout vec4 fragColor;\n\nuniform sampler2D uCanopyTex;\nuniform float uWorldSize;\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash21(vec2 p) {\n  p = fract(p * vec2(127.1, 311.7));\n  p += dot(p, p + 37.41);\n  return fract(p.x * p.y);\n}\n\nfloat hash31(vec3 p) {\n  p = fract(p * vec3(127.1, 311.7, 74.7));\n  p += dot(p, p.yzx + 19.19);\n  return fract((p.x + p.y) * p.z);\n}\n\nfloat noise3(vec3 p) {\n  vec3 i = floor(p);\n  vec3 f = fract(p);\n  vec3 u = f * f * (3.0 - 2.0 * f);\n  return mix(\n    mix(\n      mix(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), u.x),\n      mix(hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)), u.x),\n      u.y\n    ),\n    mix(\n      mix(hash31(i + vec3(0.0, 0.0, 1.0)), hash31(i + vec3(1.0, 0.0, 1.0)), u.x),\n      mix(hash31(i + vec3(0.0, 1.0, 1.0)), hash31(i + vec3(1.0, 1.0, 1.0)), u.x),\n      u.y\n    ),\n    u.z\n  );\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  vec3 N = normalize(vNormal);\n  if (!gl_FrontFacing) N = -N;\n\n  float u = vUvPart.x;\n  float v = clamp(vUvPart.y, 0.0, 1.0);\n  float part = vUvPart.z;\n  float angle = u * 6.2831853;\n  float bumpFade = exp(-dist * 0.055);\n\n  vec3 albedo = vec3(0.25);\n  float ao = 1.0;\n  float subsurface = 0.25;\n  float specPower = 48.0;\n  float specStrength = 0.25;\n\n  if (vSpecies < 0.5) {\n    // 0: BOROWIK SZLACHETNY (pękaty trzon z siateczką + kasztanowy kapelusz + gąbka rurek)\n    if (part < 0.5) {\n      float netA = abs(sin(angle * 9.0 + v * 22.0 + vSeed));\n      float netB = abs(sin(angle * 9.0 - v * 22.0 - vSeed));\n      float reticulum = (1.0 - smoothstep(0.04, 0.22, min(netA, netB))) * smoothstep(0.35, 0.85, v);\n      vec3 stemBase = mix(vec3(0.55, 0.47, 0.36), vec3(0.76, 0.69, 0.58), v);\n      albedo = mix(stemBase, vec3(0.88, 0.84, 0.76), reticulum * 0.55);\n      ao = mix(0.55, 0.92, v);\n      subsurface = 0.30;\n      specStrength = 0.10;\n    } else if (part < 1.5) {\n      float capN = noise3(vLocalPos * 26.0 + vec3(vSeed));\n      float age = fract(vSeed * 0.37);\n      vec3 darkCap = mix(vec3(0.14, 0.068, 0.028), vec3(0.24, 0.115, 0.048), age);\n      vec3 midCap = mix(vec3(0.26, 0.135, 0.055), vec3(0.36, 0.205, 0.092), capN);\n      albedo = mix(darkCap, midCap, smoothstep(0.15, 0.85, v));\n      float whiteRim = smoothstep(0.86, 0.99, v);\n      albedo = mix(albedo, vec3(0.72, 0.64, 0.50), whiteRim * 0.70);\n      N = normalize(N + vec3(capN - 0.5, 0.0, noise3(vLocalPos * 31.0) - 0.5) * 0.18 * bumpFade);\n      ao = 0.96;\n      subsurface = 0.22;\n      specPower = 68.0;\n      specStrength = 0.42;\n    } else {\n      float maturity = fract(vSeed * 0.293);\n      float pores = noise3(vLocalPos * 95.0 + vec3(vSeed));\n      vec3 youngPores = vec3(0.80, 0.78, 0.68);\n      vec3 ripePores = vec3(0.58, 0.56, 0.22);\n      albedo = mix(youngPores, ripePores, smoothstep(0.25, 0.85, maturity)) * (0.78 + 0.28 * pores);\n      ao = mix(0.42, 0.78, v);\n      subsurface = 0.48;\n      specStrength = 0.08;\n    }\n\n  } else if (vSpecies < 1.5) {\n    // 1: KURKA — PIEPRZNIK JADALNY (złocisto-żółta, lejkowata ze zbiegającymi listewkami)\n    float chanterelleVar = noise3(vLocalPos * 28.0 + vec3(vSeed));\n    vec3 eggGold = vec3(0.86, 0.52, 0.045);\n    vec3 apricotGold = vec3(0.94, 0.64, 0.095);\n    albedo = mix(eggGold, apricotGold, chanterelleVar);\n\n    if (part < 0.5) {\n      albedo = mix(vec3(0.78, 0.48, 0.055), albedo, v);\n      ao = mix(0.55, 0.95, v);\n    } else if (part > 1.5) {\n      float gillWave = sin(angle * 26.0 + sin(v * 12.0 + vSeed) * 1.4);\n      float ridge = smoothstep(-0.3, 0.7, gillWave);\n      albedo *= mix(0.62, 1.06, ridge);\n      vec3 gillTang = vec3(-sin(angle), 0.0, cos(angle));\n      N = normalize(N + gillTang * cos(angle * 26.0) * 0.32 * bumpFade);\n      ao = mix(0.58, 0.90, v);\n    } else {\n      float rimShade = smoothstep(0.75, 1.0, v);\n      albedo = mix(albedo, vec3(0.96, 0.72, 0.16), rimShade * 0.35);\n      ao = mix(0.82, 1.0, v);\n    }\n    subsurface = 0.68;\n    specPower = 44.0;\n    specStrength = 0.28;\n\n  } else if (vSpecies < 2.5) {\n    // 2: KOŹLARZ BABKA (smukły biały trzon z czarnymi łuseczkami przy brzozach)\n    if (part < 0.5) {\n      vec2 scabGrid = vec2(u * 18.0, v * 28.0);\n      vec2 scabId = floor(scabGrid);\n      vec2 scabF = fract(scabGrid) - 0.5;\n      float sr = hash21(scabId + floor(vSeed * 11.0));\n      float scabDot = (1.0 - smoothstep(0.12, 0.36, length(scabF * vec2(1.4, 0.75)))) * step(0.42, sr);\n\n      vec3 whiteStem = mix(vec3(0.68, 0.66, 0.61), vec3(0.84, 0.82, 0.77), v);\n      albedo = mix(whiteStem, vec3(0.09, 0.075, 0.065), scabDot * 0.92);\n      ao = mix(0.58, 0.92, v);\n      subsurface = 0.26;\n      specStrength = 0.09;\n    } else if (part < 1.5) {\n      float capN = noise3(vLocalPos * 24.0 + vec3(vSeed * 1.7));\n      vec3 brownA = vec3(0.22, 0.145, 0.090);\n      vec3 brownB = vec3(0.34, 0.235, 0.150);\n      albedo = mix(brownA, brownB, capN * 0.7 + v * 0.3);\n      ao = 0.96;\n      subsurface = 0.20;\n      specPower = 54.0;\n      specStrength = 0.32;\n    } else {\n      float pores = noise3(vLocalPos * 90.0);\n      albedo = vec3(0.66, 0.63, 0.56) * (0.76 + 0.28 * pores);\n      ao = mix(0.40, 0.76, v);\n      subsurface = 0.42;\n      specStrength = 0.07;\n    }\n\n  } else {\n    // 3: MUCHOMOR CZERWONY (szkarłatny kapelusz z wypukłymi białymi brodawkami i blaszkami)\n    if (part < 0.5) {\n      float ringBand = 1.0 - smoothstep(0.0, 0.08, abs(v - 0.72));\n      vec3 stemWhite = mix(vec3(0.74, 0.73, 0.67), vec3(0.90, 0.89, 0.84), v);\n      albedo = mix(stemWhite, vec3(0.96, 0.94, 0.88), ringBand * 0.7);\n      ao = mix(0.58, 0.94, v);\n      subsurface = 0.35;\n      specStrength = 0.12;\n    } else if (part < 1.5) {\n      float capN = noise3(vLocalPos * 22.0 + vec3(vSeed));\n      vec3 deepScarlet = vec3(0.68, 0.038, 0.018);\n      vec3 orangeEdge = vec3(0.84, 0.165, 0.025);\n      vec3 redCap = mix(deepScarlet, orangeEdge, smoothstep(0.55, 0.98, v) * 0.75 + capN * 0.25);\n\n      vec2 wartUv = vec2(u * 14.0, v * 6.5);\n      vec2 wId = floor(wartUv);\n      vec2 wF = fract(wartUv) - 0.5;\n      float wr = hash21(wId + floor(vSeed * 19.0));\n      vec2 jitter = vec2(fract(wr * 13.7) - 0.5, fract(wr * 29.3) - 0.5) * 0.38;\n      float wartDist = length(wF - jitter);\n      float hasWart = step(0.34, wr) * smoothstep(0.06, 0.18, v) * (1.0 - smoothstep(0.88, 0.97, v));\n      float wartMask = (1.0 - smoothstep(0.14, 0.24, wartDist)) * hasWart;\n\n      albedo = mix(redCap, vec3(0.93, 0.91, 0.83), wartMask);\n\n      vec3 wartBump = normalize(vec3(wF.x - jitter.x, 0.35, wF.y - jitter.y) + vec3(0.001));\n      N = normalize(mix(N, wartBump, wartMask * 0.35 * bumpFade));\n      ao = 0.97;\n      subsurface = mix(0.32, 0.45, wartMask);\n      specPower = mix(82.0, 24.0, wartMask);\n      specStrength = mix(0.58, 0.12, wartMask);\n    } else {\n      float gills = sin(angle * 56.0);\n      float gillShade = mix(0.68, 1.02, smoothstep(-0.5, 0.6, gills));\n      albedo = vec3(0.88, 0.86, 0.80) * gillShade;\n      ao = mix(0.45, 0.85, v);\n      subsurface = 0.58;\n      specStrength = 0.10;\n    }\n  }\n\n  vec2 sunProj = uSunDir.xz / max(uSunDir.y, 0.11);\n  float crownHitLow = texture(uCanopyTex, (vWorldPos.xz + sunProj * 9.5) / uWorldSize).r;\n  float crownHitHigh = texture(uCanopyTex, (vWorldPos.xz + sunProj * 14.5) / uWorldSize).r;\n  float trunkHit = texture(uCanopyTex, (vWorldPos.xz + sunProj * 2.0) / uWorldSize).g;\n  float canopyShadow = 1.0 - clamp(crownHitLow * 0.48 + crownHitHigh * 0.52 + trunkHit * 0.72, 0.0, 0.85);\n\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  float wrapDiff = max((dot(N, uSunDir) + 0.35) / 1.35, 0.0);\n  vec3 sunRadiance = vec3(2.65, 1.78, 0.94) * canopyShadow;\n  vec3 skyAmbient = mix(vec3(0.052, 0.066, 0.054), vec3(0.118, 0.170, 0.25), N.y * 0.5 + 0.5);\n\n  vec3 color = albedo * (sunRadiance * mix(NdotL, wrapDiff, 0.48) * (0.45 + 0.55 * ao) + skyAmbient * ao);\n\n  float backLit = pow(max(dot(-V, uSunDir), 0.0), 2.8) * subsurface * canopyShadow * ao;\n  color += albedo * vec3(2.9, 2.05, 0.90) * backLit;\n\n  vec3 H = normalize(uSunDir + V);\n  float spec = pow(max(dot(N, H), 0.0), specPower) * specStrength * canopyShadow * exp(-dist * 0.045);\n  color += vec3(1.85, 1.60, 1.18) * spec * 0.42;\n\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);\n  float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","flora.vert":"#version 300 es\nlayout(location = 0) in vec3 aFloraPos;\nlayout(location = 1) in vec3 aFloraNormal;\nlayout(location = 2) in vec2 aFloraUv;\nlayout(location = 3) in vec4 aFloraInstPosScale;\nlayout(location = 4) in vec3 aFloraInstMeta;\n\nuniform mat4 uViewProj;\nuniform vec2 uTileOffset;\nuniform vec3 uCamPos;\nuniform float uTime;\nuniform float uWindStrength;\nuniform float uFloraDensity;\n\nout vec3 vWorldPos;\nout vec3 vNormal;\nout vec2 vUv;\nout float vSpecies;\nout float vSeed;\n\nvoid main() {\n  vec3 baseWorld = vec3(\n    aFloraInstPosScale.x + uTileOffset.x,\n    aFloraInstPosScale.y,\n    aFloraInstPosScale.z + uTileOffset.y\n  );\n\n  float yaw = aFloraInstMeta.x;\n  float species = aFloraInstMeta.y;\n  float seed = aFloraInstMeta.z;\n\n  float dist = distance(uCamPos, baseWorld);\n  float maxRange = species < 0.5 ? 96.0 : 84.0;\n  float distScale = smoothstep(maxRange, maxRange - 24.0, dist);\n  float densityGate = step(fract(seed * 0.1731), clamp(uFloraDensity, 0.0, 1.0));\n  float lushScale = mix(0.82, 1.16, clamp(uFloraDensity, 0.0, 1.4) / 1.4);\n  float finalScale = aFloraInstPosScale.w * distScale * densityGate * lushScale;\n\n  if (finalScale <= 0.002) {\n    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n    return;\n  }\n\n  vec3 p = aFloraPos * finalScale;\n  float c = cos(yaw);\n  float s = sin(yaw);\n  vec3 rotP = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);\n  vec3 rotN = normalize(vec3(\n    c * aFloraNormal.x - s * aFloraNormal.z,\n    aFloraNormal.y,\n    s * aFloraNormal.x + c * aFloraNormal.z\n  ));\n\n  float tipFactor = aFloraUv.y * aFloraUv.y;\n\n  float wavePhase = uTime * 1.9 + baseWorld.x * 0.22 + baseWorld.z * 0.17 + seed * 3.1;\n  float flex = (species > 0.5 && species < 1.5) ? 0.075 : (species < 0.5 ? 0.055 : 0.024);\n  float gust = sin(wavePhase) + 0.45 * sin(wavePhase * 2.3 + aFloraPos.x * 4.0);\n  rotP.x += gust * flex * tipFactor * uWindStrength;\n  rotP.z += cos(wavePhase * 0.87) * flex * 0.7 * tipFactor * uWindStrength;\n\n  vec2 away = baseWorld.xz + rotP.xz - uCamPos.xz;\n  float dFeet = length(away);\n  float verticalProx = 1.0 - smoothstep(0.4, 2.3, abs((uCamPos.y - 1.2) - baseWorld.y));\n  if (dFeet < 0.85 && dFeet > 0.001 && verticalProx > 0.01) {\n    float push = (1.0 - dFeet / 0.85) * verticalProx * tipFactor * 0.28;\n    vec2 pushDir = away / dFeet;\n    rotP.x += pushDir.x * push;\n    rotP.z += pushDir.y * push;\n    rotP.y -= push * 0.35;\n  }\n\n  vec3 wp = baseWorld + rotP;\n  vWorldPos = wp;\n  vNormal = rotN;\n  vUv = aFloraUv;\n  vSpecies = species;\n  vSeed = seed;\n\n  gl_Position = uViewProj * vec4(wp, 1.0);\n}\n","flora.frag":"#version 300 es\nprecision highp float;\n\nin vec3 vWorldPos;\nin vec3 vNormal;\nin vec2 vUv;\nin float vSpecies;\nin float vSeed;\n\nout vec4 fragColor;\n\nuniform sampler2D uCanopyTex;\nuniform float uWorldSize;\nuniform vec3 uCamPos;\nuniform vec3 uSunDir;\nuniform float uFogDensity;\n\nvec3 acesFilm(vec3 x) {\n  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n}\n\nfloat hash21(vec2 p) {\n  p = fract(p * vec2(127.1, 311.7));\n  p += dot(p, p + 41.23);\n  return fract(p.x * p.y);\n}\n\nvoid main() {\n  vec3 toCam = uCamPos - vWorldPos;\n  float dist = length(toCam);\n  vec3 V = toCam / max(dist, 0.0001);\n\n  vec3 N = normalize(vNormal);\n  if (!gl_FrontFacing) N = -N;\n\n  float u = vUv.x;\n  float v = clamp(vUv.y, 0.0, 1.0);\n  float absU = abs(u);\n\n  vec3 albedo = vec3(0.08, 0.18, 0.04);\n  float subsurface = 0.55;\n  float specMask = 0.25;\n  float ao = mix(0.42, 1.0, smoothstep(0.0, 0.65, v));\n\n  if (vSpecies < 0.5) {\n    float frondEnv = sin(pow(v, 0.68) * 3.07) * 0.96 + 0.04;\n    if (absU > frondEnv) discard;\n\n    float rachisWidth = mix(0.068, 0.016, v);\n    if (absU < rachisWidth) {\n      albedo = mix(vec3(0.055, 0.085, 0.025), vec3(0.115, 0.195, 0.045), v);\n      subsurface = 0.25;\n    } else {\n      float sideShift = u > 0.0 ? 0.0 : 0.35;\n      float pinnaFreq = 16.5;\n      float pinnaCoord = v * pinnaFreq - absU * 1.45 + sideShift;\n      float pinnaId = floor(pinnaCoord);\n      float pinnaLocal = fract(pinnaCoord) - 0.5;\n\n      float alongPinna = clamp((absU - rachisWidth) / max(frondEnv - rachisWidth, 0.04), 0.0, 1.0);\n      float lobe = sin(alongPinna * 24.0) * 0.055 * (1.0 - alongPinna * 0.5);\n      float halfWidth = 0.43 * (1.0 - pow(alongPinna, 1.65)) + lobe;\n\n      if (abs(pinnaLocal) > halfWidth) discard;\n\n      float vein = 1.0 - smoothstep(0.0, 0.11, abs(pinnaLocal));\n      float ageTint = fract(vSeed * 0.37 + pinnaId * 0.03);\n      vec3 deepFern = vec3(0.042, 0.125, 0.026);\n      vec3 freshFern = vec3(0.115, 0.255, 0.046);\n      albedo = mix(deepFern, freshFern, v * 0.62 + vein * 0.22 + ageTint * 0.16);\n\n      float autumnTip = smoothstep(0.78, 0.99, v) * step(0.58, fract(vSeed * 0.71));\n      albedo = mix(albedo, vec3(0.24, 0.145, 0.042), autumnTip * 0.72);\n      subsurface = 0.85;\n      specMask = 0.42;\n    }\n\n  } else if (vSpecies < 1.5) {\n    float dryVar = fract(vSeed * 0.53);\n    vec3 rootCol = vec3(0.038, 0.088, 0.024);\n    vec3 midCol = mix(vec3(0.075, 0.175, 0.038), vec3(0.115, 0.210, 0.050), dryVar);\n    vec3 tipCol = mix(vec3(0.18, 0.24, 0.065), vec3(0.34, 0.27, 0.11), smoothstep(0.3, 0.9, dryVar));\n\n    albedo = mix(rootCol, midCol, smoothstep(0.0, 0.55, v));\n    albedo = mix(albedo, tipCol, smoothstep(0.62, 1.0, v));\n    subsurface = 0.75;\n    specMask = 0.50;\n\n  } else if (vSpecies < 2.5) {\n    float taper = sin(pow(v, 0.55) * 2.95) * 0.92 + 0.12;\n    if (absU > taper) discard;\n\n    float mainTwig = abs(u - sin(v * 7.5 + vSeed) * 0.14);\n    float sideTwig = abs(absU - (v * 0.65 - 0.08));\n    bool onStem = (mainTwig < mix(0.055, 0.020, v)) || (v > 0.18 && sideTwig < 0.024);\n\n    vec2 grid = vec2(u * 3.6, v * 7.2);\n    vec2 cellId = floor(grid);\n    vec2 cellF = fract(grid) - 0.5;\n    float rnd = hash21(cellId + floor(vSeed * 13.0));\n\n    vec2 berryPos = cellF - vec2((rnd - 0.5) * 0.22, -0.08);\n    float berryR = length(berryPos);\n    bool hasBerry = (v > 0.22 && v < 0.84) && (rnd > 0.74) && (berryR < 0.25);\n\n    if (hasBerry) {\n      float bz = sqrt(max(0.0, 1.0 - (berryR / 0.25) * (berryR / 0.25)));\n      vec3 berryLocalN = normalize(vec3(berryPos.x * 2.8, berryPos.y * 2.8, bz));\n      N = normalize(mix(N, vec3(berryLocalN.x, berryLocalN.y * 0.6 + 0.4, berryLocalN.z), 0.72));\n      float waxyBloom = pow(1.0 - bz, 1.8);\n      albedo = mix(vec3(0.016, 0.020, 0.042), vec3(0.085, 0.115, 0.185), waxyBloom * 0.85);\n      subsurface = 0.08;\n      specMask = 0.65;\n      ao = 0.88;\n    } else if (onStem) {\n      albedo = vec3(0.052, 0.125, 0.032);\n      subsurface = 0.22;\n    } else {\n      float ang = (rnd - 0.5) * 1.4;\n      float ca = cos(ang), sa = sin(ang);\n      vec2 rotUv = mat2(ca, -sa, sa, ca) * cellF;\n      float leafDist = length(rotUv * vec2(1.15, 1.65));\n      if (leafDist > 0.44 || rnd < 0.16) discard;\n\n      albedo = mix(vec3(0.050, 0.148, 0.032), vec3(0.115, 0.245, 0.052), smoothstep(0.44, 0.05, leafDist) * 0.6 + v * 0.4);\n      subsurface = 0.72;\n      specMask = 0.35;\n    }\n\n  } else {\n    float bushEnv = sin(pow(v, 0.6) * 2.9) * 0.90 + 0.12;\n    if (absU > bushEnv) discard;\n\n    vec2 hGrid = vec2(u * 5.5, v * 13.0);\n    vec2 hId = floor(hGrid);\n    vec2 hF = fract(hGrid) - 0.5;\n    float hr = hash21(hId + floor(vSeed * 7.0));\n\n    float stemDist = abs(u - sin(v * 9.0 + hr * 2.0) * 0.18);\n    if (stemDist > 0.045 && (length(hF) > 0.43 || hr < 0.20)) discard;\n\n    if (v > 0.42 && hr > 0.36 && stemDist >= 0.03) {\n      albedo = mix(vec3(0.24, 0.075, 0.20), vec3(0.44, 0.165, 0.35), hr);\n      subsurface = 0.68;\n    } else {\n      albedo = mix(vec3(0.048, 0.082, 0.032), vec3(0.078, 0.125, 0.045), v);\n      subsurface = 0.30;\n    }\n  }\n\n  vec2 sunProj = uSunDir.xz / max(uSunDir.y, 0.11);\n  float crownHitLow = texture(uCanopyTex, (vWorldPos.xz + sunProj * 9.5) / uWorldSize).r;\n  float crownHitHigh = texture(uCanopyTex, (vWorldPos.xz + sunProj * 14.5) / uWorldSize).r;\n  float trunkHit = texture(uCanopyTex, (vWorldPos.xz + sunProj * 2.0) / uWorldSize).g;\n  float canopyShadow = 1.0 - clamp(crownHitLow * 0.48 + crownHitHigh * 0.52 + trunkHit * 0.72, 0.0, 0.86);\n\n  float NdotL = max(dot(N, uSunDir), 0.0);\n  float wrapDiff = max((dot(N, uSunDir) + 0.38) / 1.38, 0.0);\n  vec3 sunRadiance = vec3(2.65, 1.78, 0.94) * canopyShadow;\n  vec3 skyAmbient = mix(vec3(0.050, 0.064, 0.052), vec3(0.118, 0.170, 0.25), N.y * 0.5 + 0.5);\n\n  vec3 color = albedo * (sunRadiance * mix(NdotL, wrapDiff, 0.55) * (0.45 + 0.55 * ao) + skyAmbient * ao);\n\n  float backLit = pow(max(dot(-V, uSunDir), 0.0), 3.0) * subsurface * canopyShadow * ao;\n  color += albedo * vec3(3.3, 2.35, 0.98) * backLit;\n\n  vec3 H = normalize(uSunDir + V);\n  float dewSpec = pow(max(dot(N, H), 0.0), 52.0) * specMask * canopyShadow * exp(-dist * 0.05);\n  color += vec3(1.5, 1.3, 0.95) * dewSpec * 0.38;\n\n  float avgY = 0.5 * (uCamPos.y + vWorldPos.y);\n  float valleyDensity = exp(-max(avgY + 2.5, -2.0) * 0.28);\n  float fogAmount = 1.0 - exp(-dist * uFogDensity * (0.0038 + 0.0072 * valleyDensity));\n  fogAmount = clamp(fogAmount, 0.0, 0.97);\n\n  float sunScatter = pow(max(dot(-V, uSunDir), 0.0), 6.0);\n  vec3 fogCool = vec3(0.46, 0.54, 0.60);\n  vec3 fogGold = vec3(1.05, 0.78, 0.48);\n  vec3 fogCol = mix(fogCool, fogGold, 0.22 + 0.68 * sunScatter);\n\n  color = mix(color, fogCol, fogAmount);\n\n  vec3 mapped = pow(acesFilm(color), vec3(1.0 / 2.2));\n  fragColor = vec4(mapped, 1.0);\n}\n","post.vert":"#version 300 es\nout vec2 vUv;\nvoid main() {\n  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n  vUv = p;\n  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n","post.frag":"#version 300 es\nprecision highp float;\n\nin vec2 vUv;\nout vec4 fragColor;\n\nuniform sampler2D uSceneColor;\nuniform sampler2D uSceneDepth;\nuniform vec2 uSunScreenUv;\nuniform float uGodRayWeight;\n\nfloat interleavedGradientNoise(vec2 pix) {\n  return fract(52.9829189 * fract(dot(pix, vec2(0.06711056, 0.00583715))));\n}\n\nvoid main() {\n  vec3 baseCol = texture(uSceneColor, vUv).rgb;\n\n  if (uGodRayWeight > 0.002) {\n    vec2 toSun = uSunScreenUv - vUv;\n    float distToSun = length(toSun);\n    vec2 rayDelta = (toSun / max(distToSun, 0.0001)) * min(distToSun, 0.78) / 32.0;\n\n    float jitter = interleavedGradientNoise(gl_FragCoord.xy);\n    vec2 sampleUv = vUv + rayDelta * jitter;\n\n    float shaftAccum = 0.0;\n    float illuminationDecay = 1.0;\n\n    for (int i = 0; i < 32; i++) {\n      sampleUv += rayDelta;\n      if (sampleUv.x >= 0.0 && sampleUv.x <= 1.0 && sampleUv.y >= 0.0 && sampleUv.y <= 1.0) {\n        float d = texture(uSceneDepth, sampleUv).r;\n        float skyOpening = step(0.9997, d);\n        vec3 sCol = texture(uSceneColor, sampleUv).rgb;\n        float luma = dot(sCol, vec3(0.35, 0.45, 0.20));\n        shaftAccum += skyOpening * luma * illuminationDecay;\n      }\n      illuminationDecay *= 0.955;\n    }\n\n    float radialFalloff = exp(-distToSun * 1.45);\n    float rays = (shaftAccum / 32.0) * uGodRayWeight * (0.45 + 0.85 * radialFalloff);\n\n    vec3 shaftColor = vec3(1.06, 0.78, 0.44) * rays;\n    baseCol = 1.0 - (1.0 - baseCol) * (1.0 - clamp(shaftColor, 0.0, 0.82));\n  }\n\n  vec2 centered = vUv - 0.5;\n  float vig = 1.0 - dot(centered, centered) * 0.24;\n  fragColor = vec4(baseCol * vig, 1.0);\n}\n"};
 
 // --- src/config.js ---
 const CONFIG = {
@@ -1495,6 +1510,533 @@ function renderDebris(gl, debrisSys, uTileOffsetLoc, playerX, playerZ, camForwar
 }
 
 
+// --- src/world/mushrooms.js ---
+function pushMushroomVertex(verts, x, y, z, nx, ny, nz, u, v, part) {
+  verts.push(x, y, z, nx, ny, nz, u, v, part);
+}
+
+function addLatheSection(verts, idxs, profR, profY, profPart, sides, bendX) {
+  const baseVert = verts.length / 9;
+  const rings = profR.length;
+
+  for (let r = 0; r < rings; r++) {
+    const rad = profR[r];
+    const py = profY[r];
+    const part = profPart[r];
+
+    let rStart = r;
+    while (rStart > 0 && profPart[rStart - 1] === part) rStart--;
+    let rEnd = r;
+    while (rEnd < rings - 1 && profPart[rEnd + 1] === part) rEnd++;
+    const localV = rEnd > rStart ? (r - rStart) / (rEnd - rStart) : 0.5;
+
+    const rPrev = Math.max(0, r - 1);
+    const rNext = Math.min(rings - 1, r + 1);
+    const dR = profR[rNext] - profR[rPrev];
+    const dY = profY[rNext] - profY[rPrev];
+
+    const shiftX = bendX * py * py;
+
+    for (let s = 0; s < sides; s++) {
+      const u = s / sides;
+      const ang = u * Math.PI * 2.0;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+
+      const vx = ca * rad + shiftX;
+      const vy = py;
+      const vz = sa * rad;
+
+      const outR = dY;
+      const outY = -dR;
+      const [nx, ny, nz] = vec3Normalize(ca * outR, outY, sa * outR);
+      pushMushroomVertex(verts, vx, vy, vz, nx, ny, nz, u, localV, part);
+    }
+  }
+
+  for (let r = 0; r < rings - 1; r++) {
+    const rowA = baseVert + r * sides;
+    const rowB = baseVert + (r + 1) * sides;
+    for (let s = 0; s < sides; s++) {
+      const sNext = (s + 1) % sides;
+      idxs.push(rowA + s, rowB + s, rowB + sNext);
+      idxs.push(rowA + s, rowB + sNext, rowA + sNext);
+    }
+  }
+}
+
+function finalizeMushroomProto(gl, verts, idxs) {
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+
+  const ebo = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idxs), gl.STATIC_DRAW);
+
+  return { vbo, ebo, indexCount: idxs.length, tris: idxs.length / 3 };
+}
+
+function createBoletusPrototype(gl) {
+  const verts = Array.of();
+  const idxs = Array.of();
+  const profR = Array.of(
+    0.022, 0.035, 0.033, 0.024, 0.019,
+    0.020, 0.048, 0.072, 0.074,
+    0.070, 0.056, 0.032, 0.001
+  );
+  const profY = Array.of(
+    -0.012, 0.022, 0.052, 0.082, 0.102,
+    0.101, 0.097, 0.098, 0.104,
+    0.116, 0.132, 0.144, 0.149
+  );
+  const profPart = Array.of(
+    0.0, 0.0, 0.0, 0.0, 0.0,
+    2.0, 2.0, 2.0, 1.0,
+    1.0, 1.0, 1.0, 1.0
+  );
+  addLatheSection(verts, idxs, profR, profY, profPart, 12, 0.25);
+  return finalizeMushroomProto(gl, verts, idxs);
+}
+
+function createChanterellePrototype(gl) {
+  const verts = Array.of();
+  const idxs = Array.of();
+  const sides = 12;
+  const profR = Array.of(0.009, 0.012, 0.016, 0.026, 0.042, 0.052, 0.049, 0.030, 0.012, 0.001);
+  const profY = Array.of(-0.010, 0.016, 0.036, 0.054, 0.070, 0.082, 0.085, 0.076, 0.068, 0.065);
+  const profPart = Array.of(0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0);
+
+  const rings = profR.length;
+  for (let r = 0; r < rings; r++) {
+    const baseR = profR[r];
+    const baseY = profY[r];
+    const part = profPart[r];
+    const rimFactor = (r >= 4 && r <= 7) ? 1.0 : 0.2;
+
+    let rStart = r;
+    while (rStart > 0 && profPart[rStart - 1] === part) rStart--;
+    let rEnd = r;
+    while (rEnd < rings - 1 && profPart[rEnd + 1] === part) rEnd++;
+    const localV = rEnd > rStart ? (r - rStart) / (rEnd - rStart) : 0.5;
+
+    const rPrev = Math.max(0, r - 1);
+    const rNext = Math.min(rings - 1, r + 1);
+    const dR = profR[rNext] - profR[rPrev];
+    const dY = profY[rNext] - profY[rPrev];
+
+    for (let s = 0; s < sides; s++) {
+      const u = s / sides;
+      const ang = u * Math.PI * 2.0;
+      const wave = 1.0 + 0.14 * rimFactor * Math.sin(ang * 5.0 + 0.6);
+      const yWave = 0.005 * rimFactor * Math.cos(ang * 5.0);
+      const rad = baseR * wave;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+
+      const [nx, ny, nz] = vec3Normalize(ca * dY, -dR, sa * dY);
+      pushMushroomVertex(verts, ca * rad, baseY + yWave, sa * rad, nx, ny, nz, u, localV, part);
+    }
+  }
+
+  for (let r = 0; r < rings - 1; r++) {
+    const rowA = r * sides;
+    const rowB = (r + 1) * sides;
+    for (let s = 0; s < sides; s++) {
+      const sNext = (s + 1) % sides;
+      idxs.push(rowA + s, rowB + s, rowB + sNext);
+      idxs.push(rowA + s, rowB + sNext, rowA + sNext);
+    }
+  }
+
+  return finalizeMushroomProto(gl, verts, idxs);
+}
+
+function createBirchBoletePrototype(gl) {
+  const verts = Array.of();
+  const idxs = Array.of();
+  const profR = Array.of(
+    0.018, 0.021, 0.017, 0.014, 0.012,
+    0.013, 0.038, 0.060, 0.062,
+    0.058, 0.045, 0.025, 0.001
+  );
+  const profY = Array.of(
+    -0.012, 0.028, 0.072, 0.115, 0.148,
+    0.147, 0.144, 0.145, 0.150,
+    0.163, 0.178, 0.190, 0.195
+  );
+  const profPart = Array.of(
+    0.0, 0.0, 0.0, 0.0, 0.0,
+    2.0, 2.0, 2.0, 1.0,
+    1.0, 1.0, 1.0, 1.0
+  );
+  addLatheSection(verts, idxs, profR, profY, profPart, 11, 0.45);
+  return finalizeMushroomProto(gl, verts, idxs);
+}
+
+function createFlyAgaricPrototype(gl) {
+  const verts = Array.of();
+  const idxs = Array.of();
+  const profR = Array.of(
+    0.026, 0.018, 0.015, 0.025, 0.014, 0.013,
+    0.014, 0.048, 0.082, 0.085,
+    0.078, 0.058, 0.032, 0.001
+  );
+  const profY = Array.of(
+    -0.012, 0.025, 0.075, 0.108, 0.116, 0.146,
+    0.145, 0.140, 0.136, 0.141,
+    0.154, 0.168, 0.178, 0.182
+  );
+  const profPart = Array.of(
+    0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    2.0, 2.0, 2.0, 1.0,
+    1.0, 1.0, 1.0, 1.0
+  );
+  addLatheSection(verts, idxs, profR, profY, profPart, 12, 0.22);
+  return finalizeMushroomProto(gl, verts, idxs);
+}
+
+function uploadMushroomBatchVao(gl, proto, instArray) {
+  const instanceCount = instArray.length / 8;
+  if (instanceCount === 0) return null;
+
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, proto.vbo);
+  const vStride = 9 * 4;
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, vStride, 0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, vStride, 3 * 4);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, vStride, 6 * 4);
+
+  const ibo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, ibo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(instArray), gl.STATIC_DRAW);
+
+  const iStride = 8 * 4;
+  gl.enableVertexAttribArray(3);
+  gl.vertexAttribPointer(3, 4, gl.FLOAT, false, iStride, 0);
+  gl.vertexAttribDivisor(3, 1);
+
+  gl.enableVertexAttribArray(4);
+  gl.vertexAttribPointer(4, 4, gl.FLOAT, false, iStride, 4 * 4);
+  gl.vertexAttribDivisor(4, 1);
+
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, proto.ebo);
+  gl.bindVertexArray(null);
+
+  return {
+    vao,
+    indexCount: proto.indexCount,
+    instanceCount,
+    tris: instanceCount * proto.tris
+  };
+}
+
+function collectMycorrhizalTrees(spawnX, spawnZ) {
+  const W = CONFIG.WORLD_SIZE;
+  const cell = 9.2;
+  const gridN = Math.floor(W / cell);
+  const pines = Array.of();
+  const birches = Array.of();
+
+  for (let gz = 0; gz < gridN; gz++) {
+    for (let gx = 0; gx < gridN; gx++) {
+      if (hash2D(gx, gz, 17) < 0.16) continue;
+
+      const jx = (hash2D(gx, gz, 31) - 0.5) * cell * 0.84;
+      const jz = (hash2D(gx, gz, 47) - 0.5) * cell * 0.84;
+      const x = ((gx + 0.5) * cell + jx + W) % W;
+      const z = ((gz + 0.5) * cell + jz + W) % W;
+
+      let dxSpawn = Math.abs(x - spawnX);
+      let dzSpawn = Math.abs(z - spawnZ);
+      if (dxSpawn > W * 0.5) dxSpawn = W - dxSpawn;
+      if (dzSpawn > W * 0.5) dzSpawn = W - dzSpawn;
+      if (dxSpawn * dxSpawn + dzSpawn * dzSpawn < 49.0) continue;
+
+      const y = getTerrainHeight(x, z);
+      const [nx, ny, nz] = getTerrainNormal(x, z);
+      if (ny < 0.78) continue;
+
+      const [moisture, clearing] = getTerrainBiome(x, z, y, ny);
+      if (clearing > 0.42 && hash2D(gx, gz, 59) < 0.88) continue;
+
+      const scale = 0.78 + hash2D(gx, gz, 71) * 0.50;
+      const birchChance = (moisture > 0.52 ? 0.44 : 0.10) + (clearing > 0.22 ? 0.25 : 0.0);
+      const isBirch = hash2D(gx, gz, 113) < birchChance;
+
+      if (isBirch) {
+        birches.push({ x, y, z, scale, moisture, clearing });
+      } else {
+        pines.push({ x, y, z, scale, moisture, clearing });
+      }
+    }
+  }
+
+  return { pines, birches };
+}
+
+function createMushroomsSystem(gl, treesSys, spawnX, spawnZ) {
+  const W = CONFIG.WORLD_SIZE;
+  const sectorGrid = 4;
+  const sectorSize = W / sectorGrid;
+
+  const bucketN = 40;
+  const bucketSize = W / bucketN;
+  const colBuckets = Array.from({ length: bucketN * bucketN }, () => Array.of());
+  for (let i = 0; i < treesSys.colliders.length; i++) {
+    const c = treesSys.colliders[i];
+    const bx = Math.min(bucketN - 1, Math.floor(c.x / bucketSize));
+    const bz = Math.min(bucketN - 1, Math.floor(c.z / bucketSize));
+    colBuckets[bz * bucketN + bx].push(c);
+  }
+
+  function isClearOfObstacles(x, z, pad) {
+    const bx = Math.floor(x / bucketSize);
+    const bz = Math.floor(z / bucketSize);
+    for (let dz = -1; dz <= 1; dz++) {
+      const nz = ((bz + dz) % bucketN + bucketN) % bucketN;
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = ((bx + dx) % bucketN + bucketN) % bucketN;
+        const arr = colBuckets[nz * bucketN + nx];
+        for (let k = 0; k < arr.length; k++) {
+          let ddx = Math.abs(x - arr[k].x);
+          let ddz = Math.abs(z - arr[k].z);
+          if (ddx > W * 0.5) ddx = W - ddx;
+          if (ddz > W * 0.5) ddz = W - ddz;
+          if (Math.hypot(ddx, ddz) < arr[k].r + pad) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  const sectors = Array.of();
+  for (let sz = 0; sz < sectorGrid; sz++) {
+    for (let sx = 0; sx < sectorGrid; sx++) {
+      sectors.push({
+        cx: (sx + 0.5) * sectorSize,
+        cz: (sz + 0.5) * sectorSize,
+        boletus: Array.of(),
+        chanterelle: Array.of(),
+        birchBolete: Array.of(),
+        flyAgaric: Array.of()
+      });
+    }
+  }
+
+  const specimens = Array.of();
+  let countBoletus = 0, countChanterelle = 0, countBirchBolete = 0, countFlyAgaric = 0;
+
+  function placeMushroom(xRaw, zRaw, scale, yaw, tilt, species, seed) {
+    const x = ((xRaw % W) + W) % W;
+    const z = ((zRaw % W) + W) % W;
+    if (!isClearOfObstacles(x, z, 0.14)) return false;
+
+    const y = getTerrainHeight(x, z);
+    const [nx, ny, nz] = getTerrainNormal(x, z);
+    if (ny < 0.84) return false;
+
+    const sx = Math.min(sectorGrid - 1, Math.floor(x / sectorSize));
+    const sz = Math.min(sectorGrid - 1, Math.floor(z / sectorSize));
+    const sec = sectors[sz * sectorGrid + sx];
+
+    if (species === 0) {
+      sec.boletus.push(x, y, z, scale, yaw, tilt, 0.0, seed);
+      countBoletus++;
+    } else if (species === 1) {
+      sec.chanterelle.push(x, y, z, scale, yaw, tilt, 1.0, seed);
+      countChanterelle++;
+    } else if (species === 2) {
+      sec.birchBolete.push(x, y, z, scale, yaw, tilt, 2.0, seed);
+      countBirchBolete++;
+    } else {
+      sec.flyAgaric.push(x, y, z, scale, yaw, tilt, 3.0, seed);
+      countFlyAgaric++;
+    }
+
+    specimens.push({ x, y, z, scale, species, seed });
+    return true;
+  }
+
+  const { pines, birches } = collectMycorrhizalTrees(spawnX, spawnZ);
+
+  // 1. Mikoryza sosnowa: Borowiki szlachetne oraz gniazda złocistych kurek w mchu
+  for (let treeIdx = 0; treeIdx < pines.length; treeIdx++) {
+    const tr = pines[treeIdx];
+    const rTree = hash2D(treeIdx, 11, 811);
+
+    if (rTree < 0.40 && tr.moisture > 0.18 && tr.moisture < 0.78) {
+      const familyCount = hash2D(treeIdx, 17, 821) < 0.58 ? 2 : (hash2D(treeIdx, 19, 823) < 0.25 ? 3 : 1);
+      const baseAng = hash2D(treeIdx, 23, 827) * Math.PI * 2.0;
+      const baseDist = (0.95 + hash2D(treeIdx, 29, 829) * 2.15) * tr.scale;
+
+      for (let m = 0; m < familyCount; m++) {
+        const ang = baseAng + m * 0.34 + (hash2D(treeIdx, m + 31, 839) - 0.5) * 0.25;
+        const dist = baseDist + (m === 0 ? 0.0 : (hash2D(treeIdx, m + 37, 853) - 0.3) * 0.55);
+        const mx = tr.x + Math.cos(ang) * dist;
+        const mz = tr.z + Math.sin(ang) * dist;
+        const sc = m === 0
+          ? (0.90 + hash2D(treeIdx, 41, 857) * 0.55)
+          : (0.48 + hash2D(treeIdx, m + 43, 859) * 0.45);
+        const yaw = hash2D(treeIdx, m + 47, 863) * Math.PI * 2.0;
+        const tilt = (hash2D(treeIdx, m + 53, 877) - 0.5) * 0.22;
+        const seed = hash2D(treeIdx, m + 59, 881) * 90.0;
+        placeMushroom(mx, mz, sc, yaw, tilt, 0, seed);
+      }
+    }
+
+    const rChan = hash2D(treeIdx, 61, 883);
+    if (rChan < 0.34 && tr.moisture > 0.34 && tr.clearing < 0.55) {
+      const clusterCount = 4 + Math.floor(hash2D(treeIdx, 67, 887) * 5);
+      const cAng = hash2D(treeIdx, 71, 907) * Math.PI * 2.0;
+      const cDist = 1.4 + hash2D(treeIdx, 73, 911) * 2.6;
+      const cx = tr.x + Math.cos(cAng) * cDist;
+      const cz = tr.z + Math.sin(cAng) * cDist;
+
+      for (let k = 0; k < clusterCount; k++) {
+        const subAng = (k / clusterCount) * Math.PI * 2.0 + hash2D(treeIdx, k + 79, 919) * 0.9;
+        const subR = 0.08 + hash2D(treeIdx, k + 83, 929) * 0.62;
+        const mx = cx + Math.cos(subAng) * subR;
+        const mz = cz + Math.sin(subAng) * subR;
+        const sc = 0.68 + hash2D(treeIdx, k + 89, 937) * 0.68;
+        const yaw = hash2D(treeIdx, k + 97, 941) * Math.PI * 2.0;
+        const tilt = (hash2D(treeIdx, k + 101, 947) - 0.5) * 0.26;
+        const seed = hash2D(treeIdx, k + 103, 953) * 90.0;
+        placeMushroom(mx, mz, sc, yaw, tilt, 1, seed);
+      }
+    }
+  }
+
+  // 2. Mikoryza brzozowa: Koźlarze babki oraz Muchomory czerwone pod brzozami
+  for (let bIdx = 0; bIdx < birches.length; bIdx++) {
+    const br = birches[bIdx];
+
+    if (hash2D(bIdx, 13, 967) < 0.46 && br.moisture > 0.24) {
+      const count = hash2D(bIdx, 17, 971) < 0.52 ? 2 : 1;
+      const baseAng = hash2D(bIdx, 19, 977) * Math.PI * 2.0;
+      const baseDist = (0.85 + hash2D(bIdx, 23, 983) * 2.1) * br.scale;
+
+      for (let m = 0; m < count; m++) {
+        const ang = baseAng + m * 0.42;
+        const dist = baseDist + m * 0.35;
+        const mx = br.x + Math.cos(ang) * dist;
+        const mz = br.z + Math.sin(ang) * dist;
+        const sc = (m === 0 ? 0.88 : 0.60) + hash2D(bIdx, m + 29, 991) * 0.45;
+        const yaw = hash2D(bIdx, m + 31, 997) * Math.PI * 2.0;
+        const tilt = (hash2D(bIdx, m + 37, 1009) - 0.5) * 0.24;
+        const seed = hash2D(bIdx, m + 41, 1013) * 90.0;
+        placeMushroom(mx, mz, sc, yaw, tilt, 2, seed);
+      }
+    }
+
+    if (hash2D(bIdx, 43, 1019) < 0.36) {
+      const count = 1 + Math.floor(hash2D(bIdx, 47, 1021) * 2.7);
+      const baseAng = hash2D(bIdx, 53, 1031) * Math.PI * 2.0;
+      const baseDist = (1.1 + hash2D(bIdx, 59, 1033) * 2.4) * br.scale;
+
+      for (let m = 0; m < count; m++) {
+        const ang = baseAng + m * 0.32 + (hash2D(bIdx, m + 61, 1039) - 0.5) * 0.22;
+        const dist = baseDist + (hash2D(bIdx, m + 67, 1049) - 0.4) * 0.55;
+        const mx = br.x + Math.cos(ang) * dist;
+        const mz = br.z + Math.sin(ang) * dist;
+        const sc = (m === 0 ? 0.92 : 0.55) + hash2D(bIdx, m + 71, 1051) * 0.48;
+        const yaw = hash2D(bIdx, m + 73, 1061) * Math.PI * 2.0;
+        const tilt = (hash2D(bIdx, m + 79, 1063) - 0.5) * 0.20;
+        const seed = hash2D(bIdx, m + 83, 1069) * 90.0;
+        placeMushroom(mx, mz, sc, yaw, tilt, 3, seed);
+      }
+    }
+  }
+
+  const boletusProto = createBoletusPrototype(gl);
+  const chanterelleProto = createChanterellePrototype(gl);
+  const birchBoleteProto = createBirchBoletePrototype(gl);
+  const flyAgaricProto = createFlyAgaricPrototype(gl);
+
+  const gpuSectors = sectors.map((sec) => ({
+    cx: sec.cx,
+    cz: sec.cz,
+    boletusBatch: uploadMushroomBatchVao(gl, boletusProto, sec.boletus),
+    chanterelleBatch: uploadMushroomBatchVao(gl, chanterelleProto, sec.chanterelle),
+    birchBoleteBatch: uploadMushroomBatchVao(gl, birchBoleteProto, sec.birchBolete),
+    flyAgaricBatch: uploadMushroomBatchVao(gl, flyAgaricProto, sec.flyAgaric)
+  }));
+
+  return {
+    gpuSectors,
+    specimens,
+    countBoletus,
+    countChanterelle,
+    countBirchBolete,
+    countFlyAgaric,
+    mushroomsPerTile: specimens.length
+  };
+}
+
+function renderMushrooms(gl, mushroomsSys, uTileOffsetLoc, playerX, playerZ, camForward) {
+  const W = CONFIG.WORLD_SIZE;
+  const baseTileX = Math.floor(playerX / W);
+  const baseTileZ = Math.floor(playerZ / W);
+  const [cfx, cfy, cfz] = camForward;
+
+  gl.disable(gl.CULL_FACE);
+
+  let trisDrawn = 0;
+
+  for (let tz = -1; tz <= 1; tz++) {
+    for (let tx = -1; tx <= 1; tx++) {
+      const ox = (baseTileX + tx) * W;
+      const oz = (baseTileZ + tz) * W;
+
+      for (let i = 0; i < mushroomsSys.gpuSectors.length; i++) {
+        const sec = mushroomsSys.gpuSectors[i];
+        const dx = (ox + sec.cx) - playerX;
+        const dz = (oz + sec.cz) - playerZ;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist > 132.0) continue;
+        if (dist > 58.0) {
+          const dotFwd = (dx * cfx + dz * cfz) / dist;
+          if (dotFwd < -0.30) continue;
+        }
+
+        gl.uniform2f(uTileOffsetLoc, ox, oz);
+
+        if (sec.boletusBatch) {
+          gl.bindVertexArray(sec.boletusBatch.vao);
+          gl.drawElementsInstanced(gl.TRIANGLES, sec.boletusBatch.indexCount, gl.UNSIGNED_SHORT, 0, sec.boletusBatch.instanceCount);
+          trisDrawn += sec.boletusBatch.tris;
+        }
+        if (sec.chanterelleBatch) {
+          gl.bindVertexArray(sec.chanterelleBatch.vao);
+          gl.drawElementsInstanced(gl.TRIANGLES, sec.chanterelleBatch.indexCount, gl.UNSIGNED_SHORT, 0, sec.chanterelleBatch.instanceCount);
+          trisDrawn += sec.chanterelleBatch.tris;
+        }
+        if (sec.birchBoleteBatch) {
+          gl.bindVertexArray(sec.birchBoleteBatch.vao);
+          gl.drawElementsInstanced(gl.TRIANGLES, sec.birchBoleteBatch.indexCount, gl.UNSIGNED_SHORT, 0, sec.birchBoleteBatch.instanceCount);
+          trisDrawn += sec.birchBoleteBatch.tris;
+        }
+        if (sec.flyAgaricBatch) {
+          gl.bindVertexArray(sec.flyAgaricBatch.vao);
+          gl.drawElementsInstanced(gl.TRIANGLES, sec.flyAgaricBatch.indexCount, gl.UNSIGNED_SHORT, 0, sec.flyAgaricBatch.instanceCount);
+          trisDrawn += sec.flyAgaricBatch.tris;
+        }
+      }
+    }
+  }
+
+  gl.bindVertexArray(null);
+  gl.enable(gl.CULL_FACE);
+  return trisDrawn;
+}
+
+
 // --- src/world/flora.js ---
 
 function pushFloraVertex(verts, x, y, z, nx, ny, nz, u, v) {
@@ -2008,6 +2550,7 @@ async function startApp() {
     terVs, terFs,
     treesVs, treesFs,
     debrisVs, debrisFs,
+    mushVs, mushFs,
     floraVs, floraFs,
     postVs, postFs
   ] = await Promise.all(Array.of(
@@ -2021,6 +2564,8 @@ async function startApp() {
     loadShaderSource('trees.frag'),
     loadShaderSource('debris.vert'),
     loadShaderSource('debris.frag'),
+    loadShaderSource('mushrooms.vert'),
+    loadShaderSource('mushrooms.frag'),
     loadShaderSource('flora.vert'),
     loadShaderSource('flora.frag'),
     loadShaderSource('post.vert'),
@@ -2032,6 +2577,7 @@ async function startApp() {
   const terProg = createProgram(gl, terVs, terFs, 'terrain');
   const treesProg = createProgram(gl, treesVs, treesFs, 'trees');
   const debrisProg = createProgram(gl, debrisVs, debrisFs, 'debris');
+  const mushProg = createProgram(gl, mushVs, mushFs, 'mushrooms');
   const floraProg = createProgram(gl, floraVs, floraFs, 'flora');
   const postProg = createProgram(gl, postVs, postFs, 'post');
   const fullscreenVao = gl.createVertexArray();
@@ -2040,6 +2586,7 @@ async function startApp() {
   const terrainMesh = createTerrainMesh(gl);
   const treesSys = createTreesSystem(gl, spawnX, spawnZ);
   const debrisSys = createDebrisSystem(gl, treesSys, spawnX, spawnZ);
+  const mushroomsSys = createMushroomsSystem(gl, treesSys, spawnX, spawnZ);
   const floraSys = createFloraSystem(gl, treesSys);
 
   const env = {
@@ -2189,6 +2736,16 @@ async function startApp() {
     fogDensity: gl.getUniformLocation(debrisProg, 'uFogDensity')
   };
 
+  const mushLoc = {
+    viewProj: gl.getUniformLocation(mushProg, 'uViewProj'),
+    tileOffset: gl.getUniformLocation(mushProg, 'uTileOffset'),
+    canopyTex: gl.getUniformLocation(mushProg, 'uCanopyTex'),
+    worldSize: gl.getUniformLocation(mushProg, 'uWorldSize'),
+    camPos: gl.getUniformLocation(mushProg, 'uCamPos'),
+    sunDir: gl.getUniformLocation(mushProg, 'uSunDir'),
+    fogDensity: gl.getUniformLocation(mushProg, 'uFogDensity')
+  };
+
   const floraLoc = {
     viewProj: gl.getUniformLocation(floraProg, 'uViewProj'),
     tileOffset: gl.getUniformLocation(floraProg, 'uTileOffset'),
@@ -2234,11 +2791,12 @@ async function startApp() {
   });
 
   window.__FOREST_DEBUG__ = {
-    mode: '3D-WebGL2-ForestFloorDebris-GodRays',
-    stage: '2C-ForestFloor-Debris-Complete',
+    mode: '3D-WebGL2-Mushrooms-Mycorrhiza-GodRays',
+    stage: '3A-Mushrooms-Mycorrhiza-Complete',
     worldSizeMeters: CONFIG.WORLD_SIZE,
     treesPerTile: treesSys.treesPerTile,
     debrisPerTile: debrisSys.debrisPerTile,
+    mushroomsPerTile: mushroomsSys.mushroomsPerTile,
     floraPerTile: floraSys.floraPerTile,
     trianglesInScene: 0,
     fps: 60,
@@ -2360,6 +2918,17 @@ async function startApp() {
     gl.uniform1f(debrisLoc.fogDensity, env.fogDensity);
     const debrisTrisDrawn = renderDebris(gl, debrisSys, debrisLoc.tileOffset, player.x, player.z, camForward);
 
+    gl.useProgram(mushProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, treesSys.canopyTex);
+    gl.uniform1i(mushLoc.canopyTex, 0);
+    gl.uniform1f(mushLoc.worldSize, CONFIG.WORLD_SIZE);
+    gl.uniformMatrix4fv(mushLoc.viewProj, false, matVP);
+    gl.uniform3fv(mushLoc.camPos, eye);
+    gl.uniform3fv(mushLoc.sunDir, sunDir);
+    gl.uniform1f(mushLoc.fogDensity, env.fogDensity);
+    const mushTrisDrawn = renderMushrooms(gl, mushroomsSys, mushLoc.tileOffset, player.x, player.z, camForward);
+
     gl.useProgram(floraProg);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, treesSys.canopyTex);
@@ -2409,7 +2978,7 @@ async function startApp() {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.depthMask(true);
 
-    const activeTris = terrainMesh.trianglesPerTile * 9 + treesSys.trisPerTile * treeTilesDrawn + debrisTrisDrawn + floraTrisDrawn;
+    const activeTris = terrainMesh.trianglesPerTile * 9 + treesSys.trisPerTile * treeTilesDrawn + debrisTrisDrawn + mushTrisDrawn + floraTrisDrawn;
     window.__FOREST_DEBUG__.trianglesInScene = activeTris;
     window.__FOREST_DEBUG__.fps = smoothFps;
     window.__FOREST_DEBUG__.frames++;
@@ -2420,7 +2989,7 @@ async function startApp() {
     );
 
     if (env.menuOpen && uiStats) {
-      uiStats.textContent = `FPS: ${smoothFps} | Pozycja: (${player.x.toFixed(0)}, ${player.y.toFixed(1)}m, ${player.z.toFixed(0)}) | Trojkaty: ${(activeTris / 1000).toFixed(0)} tys.`;
+      uiStats.textContent = `FPS: ${smoothFps} | Grzyby na kafelku: ${mushroomsSys.mushroomsPerTile} | Trojkaty: ${(activeTris / 1000).toFixed(0)} tys.`;
     }
 
     requestAnimationFrame(frame);
